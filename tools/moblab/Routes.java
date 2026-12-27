@@ -81,7 +81,7 @@ final class Routes {
                     if(distance(from,via)>EPS && distance(via,to)>EPS) route.add(via);
                     route.add(to);
                 }
-                return route;
+                return straighten(route,box,swims);
             }
             for(int dx=-1;dx<=1;dx++) for(int dz=-1;dz<=1;dz++) {
                 if(dx==0 && dz==0) continue;
@@ -104,6 +104,22 @@ final class Routes {
             }
         }
         return null;
+    }
+    List<V> straighten(List<V> route,V box,boolean swims) {
+        List<V> result=new ArrayList<>();
+        for(int i=0;i<route.size();) {
+            V from=route.get(i);
+            result.add(from);
+            int next=i+1;
+            if(abs(from.y)<EPS) {
+                int last=i;
+                while(last+1<route.size() && abs(route.get(last+1).y)<EPS) last++;
+                while(last>next && !clear(from,route.get(last),box,swims)) last--;
+                next=max(next,last);
+            }
+            i=next;
+        }
+        return result;
     }
     static JsonObject key(double t,V point) {
         JsonObject k=new JsonObject();
@@ -141,7 +157,8 @@ final class Routes {
             if(!k.has("walk_to")) continue;
             require(++walks<=12,"Too many walks");
             V goal=V.read(k.get("walk_to"));
-            double speed=num(k,"speed",num(actor,"speed",1.2)),patience=num(k,"patience",num(actor,"patience",10));
+            double speed=num(k,"speed",num(actor,"speed",rig!=null && rig.gait!=null?rig.gait.speed:1.2));
+            double patience=num(k,"patience",num(actor,"patience",10));
             require(speed>0 && patience>=0,"Expected positive speed and nonnegative patience");
             boolean swims=k.has("swims")?flag(k,"swims"):flag(actor,"swims");
             List<V> path=path(at,goal,box,swims);
@@ -149,7 +166,7 @@ final class Routes {
             if(path!=null && path.size()>1) {
                 String base=str(k,"animation",idle);
                 if(base.equals("walk") || base.equals("move.walk")) base=idle;
-                start.addProperty("animation",base.equals("rest")?"walk":base+"+walk");
+                start.addProperty("animation",base);
                 JsonObject current=start;
                 for(V to:path.subList(1,path.size())) {
                     if(clock>=begin+patience-EPS) { arrived=false; break; }
@@ -163,10 +180,13 @@ final class Routes {
                     }
                     at=to;
                     clock+=dt;
+                    boolean first=current==start;
                     current=key(clock,at);
+                    if(first) current.addProperty("_easeIn",true);
                     keys.add(current);
                     if(!arrived) break;
                 }
+                if(current!=start) current.addProperty("_easeOut",true);
             }
             JsonObject end=key(clock,at);
             end.addProperty("animation",idle);

@@ -10,6 +10,7 @@ final class Scene {
     final Routes routes;
     final List<Quad> fixed=new ArrayList<>();
     final Map<String,Rig> rigs=new HashMap<>();
+    final Map<JsonObject,Motion> motion=new IdentityHashMap<>();
     Scene(Assets assets,JsonElement value,JsonObject options) throws IOException {
         this.assets=assets;
         routes=new Routes(assets);
@@ -46,6 +47,7 @@ final class Scene {
                 rigs.put(name+":"+variant,rig);
             }
             routes.prepare(actor,rig,num(options,"time",0)+num(options,"duration",num(data,"duration",2)));
+            if(rig!=null || flag(actor,"player")) motion.put(actor,new Motion(actor,rig));
         }
     }
     static JsonObject pose(JsonObject source,double time) {
@@ -61,12 +63,14 @@ final class Scene {
             if(time<t) {
                 double f=(time-prev)/(t-prev);
                 if(key.has("at")) {
-                    V p=V.read(state.get("at")).mix(V.read(key.get("at")),f);
+                    V p=V.read(state.get("at")).mix(V.read(key.get("at")),Motion.ease(key,f,t-prev));
                     state.add("at",Json.tree(new double[]{p.x,p.y,p.z}));
                 }
                 for(String k:List.of("yaw","pitch","roll","scale","walk","lookYaw","lookPitch","thread","rear")) if(key.has(k)) {
                     double a=num(state,k,k.equals("scale")?1:0);
-                    state.addProperty(k,a+(num(key,k,a)-a)*f);
+                    double delta=num(key,k,a)-a;
+                    if(k.equals("yaw")) delta=flag(key,"snap")?0:Motion.wrap(delta);
+                    state.addProperty(k,a+delta*f);
                 }
                 break;
             }
@@ -78,13 +82,18 @@ final class Scene {
         state.addProperty("local",time-animationStart+num(state,"offset",0));
         return state;
     }
+    JsonObject state(JsonObject actor,double time) {
+        JsonObject state=pose(actor,time);
+        if(state!=null && motion.containsKey(actor)) motion.get(actor).sample(state,time);
+        return state;
+    }
     List<Quad> geometry(double time) throws IOException {
         return geometry(time,false);
     }
     List<Quad> geometry(double time,boolean actorsOnly) throws IOException {
         List<Quad> out=actorsOnly?new ArrayList<>():new ArrayList<>(fixed);
         for(JsonElement element:arr(data,"actors")) {
-            JsonObject o=pose(element.getAsJsonObject(),time);
+            JsonObject o=state(element.getAsJsonObject(),time);
             if(o==null || flag(o,"hidden") || (actorsOnly && num(o,"scale",1)<=.001)) continue;
             V rot=new V(num(o,"pitch",0),num(o,"yaw",0),num(o,"roll",0));
             Mat m=Mat.pose(V.ZERO,rot,V.read(o.get("at")).mul(16),V.ONE);

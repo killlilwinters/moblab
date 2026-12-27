@@ -7,10 +7,12 @@ import static moblab.Assets.*;
 
 // Small, side-effect-free subset for time-driven bones. Unsupported queries fail explicitly.
 final class Molang {
-    interface Number { double eval(double time,double life); }
+    record Query(double life,double pos,double speed,double yaw,double pitch) {}
+    interface Number { double eval(double time,Query query); }
     record Vector(Number x,Number y,Number z) {
-        V at(double time,double life) {
-            V value=new V(x.eval(time,life),y.eval(time,life),z.eval(time,life));
+        V at(double time,double life) { return at(time,new Query(life,0,0,0,0)); }
+        V at(double time,Query query) {
+            V value=new V(x.eval(time,query),y.eval(time,query),z.eval(time,query));
             require(Double.isFinite(value.dot(value)),"Nonfinite Molang result");
             return value;
         }
@@ -72,7 +74,11 @@ final class Molang {
         require(index<tokens.size(),"Incomplete Molang");
         String name=tokens.get(index++);
         if(name.equals("query.anim_time") || name.equals("q.anim_time")) return (t,l)->t;
-        if(name.equals("query.life_time") || name.equals("q.life_time")) return (t,l)->l;
+        if(name.equals("query.life_time") || name.equals("q.life_time")) return (t,l)->l.life;
+        if(name.equals("query.walk_pos") || name.equals("q.walk_pos")) return (t,l)->l.pos;
+        if(name.equals("query.walk_speed") || name.equals("q.walk_speed")) return (t,l)->l.speed;
+        if(name.equals("query.head_yaw") || name.equals("q.head_yaw")) return (t,l)->l.yaw;
+        if(name.equals("query.head_pitch") || name.equals("q.head_pitch")) return (t,l)->l.pitch;
         if(name.equals("math.pi")) return (t,l)->PI;
         if(!name.startsWith("math.")) {
             try { double value=Double.parseDouble(name); return (t,l)->value; }

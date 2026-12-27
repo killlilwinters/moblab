@@ -100,7 +100,9 @@ final class Rig {
     final Skin skin,glow;
     final int width,height,weight;
     final boolean missing;
-    Rig(String name,JsonObject geo,JsonObject animation,byte[] texture,byte[] mask) throws IOException {
+    final Gait gait;
+    Rig(String name,JsonObject geo,JsonObject animation,byte[] texture,byte[] mask,Gait gait) throws IOException {
+        this.gait=gait;
         this.name=name;
         JsonObject model=arr(geo,"minecraft:geometry").get(0).getAsJsonObject(), desc=obj(model,"description");
         width=count(desc,"texture_width",64,1,4096);
@@ -159,10 +161,19 @@ final class Rig {
         for(String token:mix.split("\\+")) {
             String[] spec=token.split("@");
             double weight=spec.length>1?Double.parseDouble(spec[1]):1;
-            if(spec[0].equals("walk") && !clips.containsKey("move.walk")) walk=weight;
-            else if(!spec[0].equals("rest")) clip(spec[0]).apply(poses,time,weight,!flag(o,"replace"));
+            if(spec[0].equals("walk") && (!clips.containsKey("move.walk") || gait!=null)) {
+                if(!o.has("_life")) walk=weight;
+            } else if(!spec[0].equals("rest")) {
+                Clip c=clip(spec[0]);
+                if(!c.name().equals(str(o,"_moving",""))) c.apply(poses,time,weight,!flag(o,"replace"));
+            }
         }
-        if(!flag(o,"raw")) adjust(poses,o,mix,time,walk);
+        if(o.has("_moving")) clip(str(o,"_moving","")).apply(poses,num(o,"_phase",0),1,true);
+        if(!flag(o,"raw")) {
+            adjust(poses,o,mix,time,walk);
+            if(gait!=null && (!o.has("gait") || flag(o,"gait")) && gait.enabled(this,mix))
+                gait.apply(poses,o,time,walk);
+        }
         Map<String,Mat> result=new LinkedHashMap<>();
         Mat base=world.then(Mat.scale(scale(o))).move(new V(0,.16,0));
         for(Bone b:bones.values()) {
@@ -188,7 +199,7 @@ final class Rig {
         }
         if(name.equals("weeping_frost_statue")) return;
         Pose head=at(p,"head");
-        if(!name.equals("buried_one")) head.r=head.r.add(new V(num(o,"lookPitch",0),num(o,"lookYaw",0),0));
+        if(gait==null && !name.equals("buried_one")) head.r=head.r.add(new V(num(o,"lookPitch",0),num(o,"lookYaw",0),0));
         if(baby) head.s=V.ONE.mul(1.4);
         if(name.equals("reindeer")) {
             at(p,"nose_red").hide=!flag(o,"redNose");
@@ -204,13 +215,18 @@ final class Rig {
         if(name.equals("festive_llama")) at(p,"packs").hide=!flag(o,"chested");
         if(name.equals("glacial_foreman") && flag(o,"unarmored")) p.forEach((k,v)->{if(k.startsWith("ice_")) v.hide=true;});
         if(flag(o,"laden")) { at(p,"snowball").hide=true; at(p,"sack").s=V.ONE.mul(1.35); }
-        if(walk==0) return;
+        if(gait!=null || walk==0 || (o.has("gait") && !flag(o,"gait"))) return;
         double pos=num(o,"stride",time*20*walk), phase=pos*.6662, step=cos(phase)*min(1,walk);
+        if(o.has("_life") && clips.containsKey("move.walk")) {
+            if(!mix.contains("walk")) clip("move.walk").apply(p,pos/20,min(1,walk),true);
+            return;
+        }
+        if(bones.keySet().containsAll(List.of("leg_hr","leg_hl","leg_fr","leg_fl"))) {
+            for(String leg:List.of("hr","hl","fr","fl"))
+                at(p,"leg_"+leg).turn((leg.equals("hr")||leg.equals("fl")?1.3:-1.3)*step,0,0);
+            return;
+        }
         switch(name) {
-            case "raccoon","reindeer","festive_llama","rimehorn" -> {
-                for(String leg:List.of("hr","hl","fr","fl"))
-                    at(p,"leg_"+leg).turn((leg.equals("hr")||leg.equals("fl")?1.3:-1.3)*step,0,0);
-            }
             case "frost_brute","glacial_foreman","labyrinth_warden","gilded_warden","nutcracker_golem","frost_king","fallen_arch_deacon","glacial_seraph" -> {
                 double stomp=(abs(pos%13-6.5)-3.25)/3.25*walk;
                 at(p,"leg_r").turn(1.1*stomp,0,0); at(p,"leg_l").turn(-1.1*stomp,0,0);

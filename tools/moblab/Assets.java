@@ -13,6 +13,8 @@ final class Assets {
     static final String VANILLA=System.getenv("MOBLAB_VANILLA");
     final String base,geo,namespace;
     final JsonObject config;
+    JsonObject gaits;
+    String gaitStamp;
     static final int LIMIT = 2 << 20;
     static final Map<String, Rig> rigs = cache(48);
     static final Map<String, Skin> skins = cache(96);
@@ -181,8 +183,13 @@ final class Assets {
         id(name);
         if (variant.isEmpty() && (name.equals("gift_mimic") || name.equals("runaway_parcel"))) variant="red";
         String texture=base+"textures/entity/"+name+(variant.isEmpty()?"":"_"+id(variant));
-        List<String> paths=List.of(geo+name+".geo.json", base+"geckolib/animations/entity/"+name+".animation.json",
-                texture+".png",texture+"_glowmask.png");
+        List<String> paths=new ArrayList<>(List.of(geo+name+".geo.json",base+"geckolib/animations/entity/"+name+".animation.json",
+                texture+".png",texture+"_glowmask.png"));
+        if(config.has("gaits")) {
+            String path=str(config,"gaits","");
+            file(path);
+            paths.add(path);
+        }
         StringBuilder key=new StringBuilder();
         if (ref.isEmpty()) {
             for (String p:paths) key.append(stamp(p));
@@ -191,7 +198,18 @@ final class Assets {
         } else git(paths);
         byte[] geo=bytes(paths.get(0)), anim=bytes(paths.get(1)), tex=bytes(paths.get(2)), glow=bytes(paths.get(3));
         require(geo!=null,"Missing geometry for "+name+" "+ref);
-        Rig rig=new Rig(name,json(geo),anim==null?new JsonObject():json(anim),tex,glow);
+        Gait gait=null;
+        if(paths.size()>4) {
+            String current=ref.isEmpty()?stamp(paths.get(4)):ref;
+            if(!current.equals(gaitStamp)) {
+                byte[] data=bytes(paths.get(4));
+                require(data!=null || !ref.isEmpty(),"Missing gait file "+paths.get(4));
+                gaits=data==null?new JsonObject():json(data);
+                gaitStamp=current;
+            }
+            if(gaits.has(name)) gait=new Gait(obj(gaits,name));
+        }
+        Rig rig=new Rig(name,json(geo),anim==null?new JsonObject():json(anim),tex,glow,gait);
         if (ref.isEmpty() && rig.weight<800_000) rigs.put(key.toString(),rig);
         return rig;
     }

@@ -89,7 +89,8 @@ public final class Suite {
         String report=detour.routes.report();
         expect(report.contains("arrived") && !report.contains("Overlap"),report);
         JsonObject walker=arr(detour.data,"actors").get(0).getAsJsonObject();
-        expect(str(Scene.pose(walker,.5),"animation","").equals("misc.idle+walk"),"Idle under the walk precedes then");
+        expect(str(detour.state(walker,.5),"animation","").equals("misc.idle") &&
+            num(detour.state(walker,.5),"walk",0)>0,"Idle under the walk precedes then");
         expect(str(Scene.pose(walker,4.9),"animation","").equals("flutter"),"Then starts on arrival");
         expect(sealed.routes.report().contains("no way"),"Unreachable goal");
         JsonObject stuck=arr(sealed.data,"actors").get(0).getAsJsonObject();
@@ -112,7 +113,7 @@ public final class Suite {
                 "then",options("animation","wrong"),"otherwise",options("animation","listen"))));
         routes.prepare(actor,assets.rig("puff",""),3);
         expect(routes.report().contains("gave up after 0.25"),"Patience");
-        expect(str(Scene.pose(actor,.1),"animation","").equals("listen+walk"),"Keep the authored base under walk");
+        expect(str(Scene.pose(actor,.1),"animation","").equals("listen"),"Keep the authored base under walk");
         JsonObject stopped=Scene.pose(actor,2);
         near(V.read(stopped.get("at")).sub(start).length(),.25);
         expect(str(stopped,"animation","").equals("listen"),"Never start then on timeout");
@@ -120,6 +121,107 @@ public final class Suite {
             "keys",List.of(options("t",1,"at",new double[]{1.5,0,.5})));
         routes.prepare(direct,assets.rig("puff",""),3);
         expect(routes.report().contains("Overlap puff with wall") && routes.report().contains("0.100 s"),"Collision time");
+    }
+    static void movement() throws Exception {
+        Path root=Files.createTempDirectory(assets.outputDirectory(),"motion-test-");
+        Path model=root.resolve("assets/critters/geckolib/models/entity");
+        Files.createDirectories(model);
+        Files.write(model.resolve("pet.geo.json"),assets.bytes(assets.geo+"sprig.geo.json"));
+        Files.writeString(root.resolve("moblab.json"),"""
+            {"namespace":"critters","assets":"assets","gaits":"steps.json"}
+            """);
+        Path steps=root.resolve("steps.json");
+        Files.writeString(steps,"{}");
+        Assets fixture=new Assets(root.toString(),"");
+        Rig pet=fixture.rig("pet","");
+        JsonObject actor=options("mob","pet","keys",List.of(options("t",1,"at",new double[]{1,0,0})));
+        Scene scene=new Scene(fixture,options("actors",List.of(actor)),options());
+        var rest=scene.state(actor,0);
+        near(num(rest,"walk",-1),0);
+        var first=scene.state(actor,.05);
+        near(num(first,"walk",0),.08);
+        near(num(scene.state(actor,.1),"stride",0),.208);
+        var moved=pet.matrices(first,.05,Mat.I);
+        var still=pet.matrices(rest,0,Mat.I);
+        double fr=moved.get("leg_fr").y().z;
+        expect(abs(fr-still.get("leg_fr").y().z)>.05,"Pulled quadruped swings its front leg");
+        near(moved.get("leg_hl").y().z,fr);
+        near(moved.get("leg_hr").y().z,-fr);
+        near(moved.get("leg_fl").y().z,-fr);
+        near(num(scene.state(actor,4),"walk",1),0);
+        near(num(scene.state(actor,.1),"stride",0),.208);
+        actor.addProperty("baby",true);
+        near(num(scene.state(actor,.1),"stride",0),3*.208);
+        actor.addProperty("gait",false);
+        near(pet.matrices(scene.state(actor,.1),.1,Mat.I).get("leg_fr").y().z,still.get("leg_fr").y().z);
+        actor.addProperty("walk",.9);
+        near(num(scene.state(actor,.5),"walk",0),.9);
+        Files.writeString(steps,"""
+            {"pet":{"speed":2.2,"clips":["rest"],"bones":{
+              "leg_fr":{"rotation":["math.cos(query.walk_pos*38.17)*80*query.walk_speed",0,0],
+                "position":["query.head_pitch","query.life_time-query.anim_time","query.head_yaw"],"scale":1}
+            }}}
+            """);
+        Rig configured=fixture.rig("pet","");
+        near(configured.gait.speed,2.2);
+        var state=options("walk",.5,"stride",0,"_life",3,"lookPitch",4,"lookYaw",5);
+        var poses=new HashMap<String,Pose>();
+        var leg=new Pose();
+        leg.r=new V(2,0,0);
+        poses.put("leg_fr",leg);
+        configured.gait.apply(poses,state,1,.5);
+        vector(leg.t,4,2,5);
+        vector(leg.r,42,0,0);
+        near(configured.matrices(state,1,Mat.I).get("leg_fr").y().z,-sin(toRadians(40)));
+        expect(!new Gait(options("clips",List.of("idle"))).enabled(pet,"rest"),"Clip gate");
+        expect(new Gait(options("clips",List.of())).enabled(pet,"walk"),"Built-in walk enables gait");
+        Files.writeString(steps,"""
+            {"pet":{"speed":0,"bones":{}}}
+            """);
+        near(fixture.rig("pet","").gait.speed,0);
+        near(fixture.rig("pet","").matrices(first,.05,Mat.I).get("leg_fr").y().z,still.get("leg_fr").y().z);
+
+        Routes routes=new Routes(assets);
+        V box=new V(.6,1,.6),a=new V(-1,0,.5),b=new V(3,0,2);
+        expect(routes.path(a,b,box,false).size()==2,"Cut clear diagonals");
+        routes.add("wall",V.ZERO,new JsonObject());
+        routes.add("wall",new V(0,1,0),new JsonObject());
+        List<V> path=routes.path(a,b,box,false);
+        expect(path.size()>2,"Keep a corner where a shortcut clips the box");
+        for(int i=1;i<path.size();i++) expect(routes.clear(path.get(i-1),path.get(i),box,false),"Full width fits each segment");
+        JsonObject walker=options("mob","pet","yaw",85,"at",new double[]{-1,0,.5},"keys",List.of(
+            options("t",0,"walk_to",new double[]{3,0,2},"then",options("yaw",125))));
+        routes.prepare(walker,configured,6);
+        Motion walk=new Motion(walker,configured);
+        double end=walk.nodes.getLast().time();
+        expect(end<3 && walk.point(.05).sub(a).length()<2.2*.05,"Use gait speed and ease in");
+        expect(walk.point(end-.05).sub(b).length()<2.2*.05,"Ease out");
+        double prev=85;
+        for(int i=0;i<=60;i++) {
+            JsonObject o=Scene.pose(walker,i/12.);
+            walk.sample(o,i/12.);
+            double yaw=num(o,"yaw",0);
+            if(abs(yaw-prev)>40) throw new AssertionError("Yaw jump "+(yaw-prev));
+            prev=yaw;
+        }
+        near(Motion.wrap(prev-125),0);
+        JsonObject instant=options("yaw",0,"keys",List.of(options("t",0,"yaw",150)));
+        Motion turn=new Motion(instant,null);
+        var once=Scene.pose(instant,.05);
+        turn.sample(once,.05);
+        expect(num(once,"yaw",0)>0 && num(once,"yaw",0)<=30,"Rate limit zero-duration turns");
+        instant.getAsJsonArray("keys").get(0).getAsJsonObject().addProperty("snap",true);
+        new Motion(instant,null).sample(once,.05);
+        near(num(once,"yaw",0),150);
+
+        var wheel=options("mob","sprig","keys",List.of(
+            options("t",0,"while_moving","flutter","distance_per_loop",2),
+            options("t",1,"at",new double[]{1,0,0}),options("t",2,"at",new double[]{1,0,0}),
+            options("t",3,"at",new double[]{3,0,0})));
+        Scene roll=new Scene(assets,options("actors",List.of(wheel)),options());
+        near(num(roll.state(wheel,.5),"_phase",-1),.25);
+        near(num(roll.state(wheel,1.75),"_phase",-1),.5);
+        near(num(roll.state(wheel,2.75),"_phase",-1),.25);
     }
     static HttpResponse<String> send(HttpClient c,String body,String origin) throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+Moblab.port+"/mcp"))
@@ -295,6 +397,7 @@ public final class Suite {
         assets=new Assets(Path.of(".").toAbsolutePath().toString(),"");
         models();
         navigation();
+        movement();
         media();
         snapshot("beetle",options("mob","sprig","animation","flutter","time",.25,"yaw",-35,"pitch",18));
         snapshot("hare",options("mob","puff","animation","listen","time",.5,"view","front"));

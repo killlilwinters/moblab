@@ -162,7 +162,7 @@ final class Sounds {
     String report() {
         Set<String> used=new LinkedHashSet<>();
         for(Play play:tracks) used.add(play.cue.name);
-        return (used.isEmpty()?"silent":tracks.size()+" cues: "+String.join(", ",used))+
+        return (used.isEmpty()?"silent":tracks.size()+(tracks.size()==1?" cue: ":" cues: ")+String.join(", ",used))+
             (missing.isEmpty()?"":"\nMissing sounds: "+String.join(", ",missing)+" (check sounds.json and MOBLAB_ASSET_INDEX)");
     }
 }
