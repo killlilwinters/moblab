@@ -33,6 +33,17 @@ public final class Suite {
         Rig r=assets.rig("sprig","");
         expect(r.skin.w==128 && r.glow!=null,"Painted atlas and emissive mask");
         expect(r.bones.get("antenna_l").parent().equals("head"),"Bone hierarchy");
+        int[] glass=new int[16];
+        Arrays.fill(glass,0xffffffff);
+        for(int i=0;i<7;i++) glass[i]=0x80ffffff;
+        expect(!r.skin.sheer() && !new Skin(4,4,glass.clone()).sheer(),"Stray half-transparent texels do not make a texture see-through");
+        glass[7]=0x80ffffff;
+        expect(new Skin(4,4,glass).sheer(),"See-through texture");
+        for(boolean blend:new boolean[]{false,true}) {
+            List<Quad> quads=new ArrayList<>();
+            r.draw(assets,quads,options("translucent",blend),0,Mat.I);
+            expect(quads.stream().allMatch(q->q.mat.blend()==blend),"Force or forbid blending");
+        }
         expect(r.clip("flutter").tracks().size()==3,"Load animation tracks");
         near(r.clip("flutter").length(),1);
         near(r.clip("idle").tracks().getFirst().sample(.25).x,3);

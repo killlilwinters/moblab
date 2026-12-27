@@ -32,7 +32,7 @@ Every tool requires the string `root`. All paths inside a scene must be relative
 
 | Group | Optional parameters |
 | --- | --- |
-| Pose | `animation` string, `time` seconds, `walk` amount, `stride` phase, `lookYaw` and `lookPitch` degrees, `scale` multiplier, `baby` boolean, `variant` texture suffix, `item` ID, `hand` attachment bone, `raw` boolean to skip renderer adjustments, `replace` boolean for overriding keyed channels |
+| Pose | `animation` string, `time` seconds, `walk` amount, `stride` phase, `lookYaw` and `lookPitch` degrees, `scale` multiplier, `baby` boolean, `variant` texture suffix, `item` ID, `hand` attachment bone, `raw` boolean to skip renderer adjustments, `replace` boolean for overriding keyed channels, `translucent` boolean to force or forbid blending (by default a texture with half-transparent texels is blended, any other is cut out) |
 | Frostbound pose controls | `candy` flavor or `none`, `thread` length in blocks, `rear` amount, and booleans `busy`, `laden`, `chested`, `redNose`, `saddled`, `tamed`, `unarmored`, `phased` |
 | Camera | `view` string (`front`, `side`, `back`, `top`, default `three_quarter`), `yaw` and `pitch` degrees, `size` pixels, `zoom` multiplier, `background` hex RGB or `dark`, `light`, `transparent`, `light` numeric brightness 0–1.5, and booleans `dark`, `grid`, `player` |
 | Sequence | `duration` seconds, `frames` count (1–36), `angles` comma-separated presets or yaw values, `columns` count |

@@ -235,7 +235,7 @@ final class Rig {
     }
     void draw(Assets assets,List<Quad> out,JsonObject o,double time,Mat world) throws IOException {
         Map<String,Mat> transforms=matrices(o,time,world);
-        boolean translucent=Set.of("frost_wraith","frost_corsair","frost_pirate_captain","buried_one").contains(name);
+        boolean translucent=o.has("translucent")?flag(o,"translucent"):skin.sheer();
         Material mat=new Material(skin,glow,width,height,flag(o,"phased")?(name.equals("frost_wraith")?70:80)/255.:1,translucent);
         for(Cube c:cubes) {
             Mat m=transforms.get(c.bone);

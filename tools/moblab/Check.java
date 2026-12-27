@@ -264,6 +264,7 @@ final class Check {
         StringBuilder text=new StringBuilder(r.name+" | "+warnings.size()+" warning groups | "+texture);
         if(!dimensions.isEmpty()) text.append("\n").append(dimensions);
         int limit=flag(o,"details")?12:2;
+        if(o.has("translucent")?flag(o,"translucent"):r.skin.sheer()) text.append("\nsee-through texture, drawn blended. The mod's renderer needs a translucent render type too");
         append(text,"!",warnings,limit);
         if(!flag(o,"details")) {
             if(notes.containsKey("clear face")) text.append("\n? ").append(notes.remove("clear face").size()).append(" clear faces. details=true for locations");

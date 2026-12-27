@@ -18,7 +18,7 @@ public final class Moblab {
         new ArrayBlockingQueue<>(32),Thread.ofPlatform().priority(Thread.MIN_PRIORITY+1).name("moblab-",1).factory());
     static volatile long last=System.nanoTime();
     static final Map<String,JsonObject> tools=new LinkedHashMap<>();
-    static final String POSE=" animation time walk stride lookYaw lookPitch baby scale item hand candy thread variant laden chested redNose saddled tamed unarmored rear phased busy raw replace";
+    static final String POSE=" animation time walk stride lookYaw lookPitch baby scale item hand candy thread variant laden chested redNose saddled tamed unarmored rear phased busy raw replace translucent";
     static final String CAMERA=" view yaw pitch size zoom background player grid dark light";
     static final String SHEET=" duration frames angles columns";
     static {
@@ -38,7 +38,7 @@ public final class Moblab {
             String type=switch(key) {
                 case "frames","columns","size","x","y","fps","samples" -> "integer";
                 case "yaw","pitch","zoom","time","walk","stride","scale","lookYaw","lookPitch","thread","duration","light","rear","speed" -> "number";
-                case "player","grid","dark","baby","raw","replace","busy","laden","chested","redNose","saddled","tamed","unarmored","phased","details" -> "boolean";
+                case "player","grid","dark","baby","raw","replace","busy","laden","chested","redNose","saddled","tamed","unarmored","phased","details","translucent" -> "boolean";
                 default -> "string";
             };
             fields.add(key,Json.tree(Map.of("type",type)));

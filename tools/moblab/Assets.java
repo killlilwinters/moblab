@@ -224,4 +224,19 @@ final class Skin {
     }
     Skin(int w,int h,int[] pixels) { this.w=w; this.h=h; this.pixels=pixels; }
     Skin(int argb) { w=h=1; pixels=new int[]{argb}; }
+
+    private Boolean sheer;
+    /** Painted see-through: more than a stray texel is neither clear nor solid. */
+    boolean sheer() {
+        if(sheer==null) {
+            int part=0,paint=0;
+            for(int color:pixels) {
+                int a=color>>>24;
+                if(a>=26) paint++;
+                if(a>=26 && a<250) part++;
+            }
+            sheer=part>=8 && part*100L>=paint;
+        }
+        return sheer;
+    }
 }
