@@ -19,29 +19,56 @@ INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
     "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "moblab-cli", "version": "1"}}}
 
 
-def post(request):
-    connection = http.client.HTTPConnection(HOST, PORT, timeout=95)
+class Draining(ConnectionError):
+    pass
+
+
+def exchange(request):
+    connection = http.client.HTTPConnection(HOST, PORT, timeout=185)
     try:
         connection.request("POST", "/mcp", json.dumps(request).encode(),
                            {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
         response = connection.getresponse()
+        instance = response.getheader("X-Moblab-Instance")
+        if response.status == 503 and instance:
+            raise Draining()
         if response.status == 202:
-            return None
+            return None, instance
         if response.status != 200:
             raise RuntimeError(f"HTTP {response.status}: {response.read(300)!r}")
-        return json.load(response)
+        return json.load(response), instance
     finally:
         connection.close()
 
 
-def running():
+def status():
     try:
-        info = post(INIT)["result"]["serverInfo"]
-        if info["name"] != "moblab":
+        reply, instance = exchange(INIT)
+        if reply["result"]["serverInfo"]["name"] != "moblab":
             raise RuntimeError(f"Another service is using port {PORT}")
-        return True
-    except ConnectionRefusedError:
-        return False
+        return instance or "legacy"
+    except (ConnectionRefusedError, ConnectionResetError, Draining):
+        return None
+
+
+def running():
+    return status() is not None
+
+
+def send(request):
+    deadline = time.monotonic() + 200
+    while True:
+        try:
+            return exchange(request)
+        except (ConnectionRefusedError, ConnectionResetError, Draining):
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Moblab did not finish restarting")
+            time.sleep(.15)
+            start()
+
+
+def post(request):
+    return send(request)[0]
 
 
 def java():
@@ -80,32 +107,59 @@ def java():
             f"-Dmoblab.port={PORT}", "-cp", classes]
 
 
-def launch():
+def media_settings():
+    # Only the launcher's local settings can select an executable or an asset index.
+    settings = ROOT / "moblab.local.json"
+    local = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
+    encoder = os.getenv("MOBLAB_FFMPEG") or shutil.which("ffmpeg") or local.get("ffmpeg")
+    if encoder:
+        os.environ["MOBLAB_FFMPEG"] = str(Path(encoder).resolve())
+    index = os.getenv("MOBLAB_ASSET_INDEX") or local.get("assetIndex")
+    if not index:
+        home = Path.home()
+        game = Path(os.getenv("APPDATA", home)) / ".minecraft"
+        stores = [home / ".gradle/caches/neoformruntime/assets", game / "assets",
+                  home / "Library/Application Support/minecraft/assets"]
+        choices = [p for store in stores for p in (store / "indexes").glob("*.json") if p.stem.isdecimal()]
+        index = max(choices, key=lambda p: int(p.stem), default=None)
+    if index:
+        os.environ["MOBLAB_ASSET_INDEX"] = str(Path(index).resolve())
+
+
+def launch(previous=None):
     command = java()
+    media_settings()
     flags = 0
     if os.name == "nt":
         flags = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS | subprocess.CREATE_NEW_PROCESS_GROUP
     with (ROOT / "run" / "moblab" / f"server-{PORT}.log").open("ab") as log:
-        return subprocess.Popen([*command, "moblab.Moblab"],
+        handoff = ["--replace", previous] if previous else []
+        return subprocess.Popen([*command, "moblab.Moblab", *handoff],
                                 cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                 creationflags=flags, start_new_session=os.name != "nt")
 
 
-def start():
-    if running():
+def start(replace=False):
+    if not replace and running():
         return
-    # A second checkout that starts at the same time waits for the first compiler.
     with socket.socket() as lock:
         try:
             lock.bind((HOST, PORT + 1))
         except OSError:
-            child = None
+            if replace:
+                raise RuntimeError("Another launcher is already starting or replacing Moblab")
+            child = previous = None
         else:
-            if running():
+            previous = status()
+            if previous and not replace:
                 return
-            child = launch()
-        for _ in range(120):
-            if running():
+            if previous == "legacy":
+                raise RuntimeError("This server predates live updates. Let it exit or arrange a one-time restart first.")
+            child = launch(previous)
+        deadline = time.monotonic() + 200
+        while time.monotonic() < deadline:
+            current = status()
+            if current and current != previous:
                 return
             if child and child.poll() is not None:
                 break
@@ -129,13 +183,21 @@ def main():
     if tool == "compare":
         subprocess.run([*java(), "moblab.Compare", *sys.argv[2:]], cwd=ROOT, check=True)
         return
-    start()
+    if tool == "serve" and sys.argv[2:] not in ([], ["--replace"]):
+        raise ValueError("Use serve or serve --replace")
+    start(replace=tool == "serve" and "--replace" in sys.argv)
     if tool == "serve":
         print(f"http://{HOST}:{PORT}/mcp")
     elif tool == "stdio":
+        previous = None
         for line in sys.stdin.buffer:
-            start()
-            response = post(json.loads(line))
+            request = json.loads(line)
+            response, instance = send(request)
+            if request.get("method") == "initialize" and response and "result" in response:
+                response["result"]["capabilities"]["tools"]["listChanged"] = True
+            elif previous and previous != instance:
+                print(json.dumps({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}), flush=True)
+            previous = instance
             if response is not None:
                 print(json.dumps(response, separators=(",", ":")), flush=True)
     elif tool == "help":

@@ -53,6 +53,11 @@ class Preview {
         require(result.size()<=20000,"Too many faces");
         return result;
     }
+    void fit(Camera cam,double seconds) throws IOException {
+        if(scene!=null && str(o,"framing","all").equals("actors"))
+            cam.fit(scene.geometry(seconds,true));
+        else cam.fit(geometry(seconds,cam));
+    }
     Raster render(double seconds,Camera cam,double span,int width,int height) throws IOException {
         List<Quad> q=geometry(seconds,cam);
         if(span==0) { cam.fit(q); span=cam.span(); }
@@ -75,10 +80,11 @@ class Preview {
             Camera cam=new Camera(o,angle.trim());
             for(int i=0;i<frames;i++) {
                 double t=time+(frames==1?0:duration*i/(frames-1));
-                cam.fit(version.geometry(t,cam));
+                version.fit(cam,t);
                 String label=(ref.isEmpty()?"":version==this?"now  ":ref+"  ")+angle.trim().replace('_',' ')+"    "+fmt("%.2fs",t);
                 cells.add(new Cell(version,cam,t,label));
             }
+            if(cam.left>cam.rightmost) cam.fit(version.geometry(time,cam));
         }
         return cells;
     }

@@ -60,7 +60,7 @@ record Track(String bone,String channel,List<Key> keys) {
     }
 }
 
-record Clip(String name,double length,String loop,List<Track> tracks) {
+record Clip(String name,double length,String loop,List<Track> tracks,JsonObject sounds) {
     static Clip load(String name,JsonObject json) {
         List<Track> tracks=new ArrayList<>();
         obj(json,"bones").entrySet().forEach(entry -> {
@@ -69,7 +69,7 @@ record Clip(String name,double length,String loop,List<Track> tracks) {
                 if(bone.has(ch)) tracks.add(Track.load(entry.getKey(),ch,bone.get(ch)));
         });
         double end=tracks.stream().mapToDouble(t->t.keys().getLast().time()).max().orElse(0);
-        return new Clip(name,num(json,"animation_length",end),str(json,"loop","false"),tracks);
+        return new Clip(name,num(json,"animation_length",end),str(json,"loop","false"),tracks,obj(json,"sound_effects"));
     }
     void apply(Map<String,Pose> poses,double seconds,double weight,boolean additive) {
         double t=loop.equals("true") && length>0 && seconds>length ? seconds%length : min(length,seconds);

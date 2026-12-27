@@ -12,7 +12,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static moblab.Assets.*;
 
 public final class Moblab {
-    static final String VERSION="1.0";
+    static final String VERSION="1.1";
+    static final String INSTANCE=UUID.randomUUID().toString();
+    static final CountDownLatch retiring=new CountDownLatch(1);
     static int port;
     static final ThreadPoolExecutor workers=new ThreadPoolExecutor(3,3,30,TimeUnit.SECONDS,
         new ArrayBlockingQueue<>(32),Thread.ofPlatform().priority(Thread.MIN_PRIORITY+1).name("moblab-",1).factory());
@@ -21,12 +23,13 @@ public final class Moblab {
     static final String POSE=" animation time walk stride lookYaw lookPitch baby scale item hand candy thread variant laden chested redNose saddled tamed unarmored rear phased busy raw replace translucent";
     static final String CAMERA=" view yaw pitch size zoom background player grid dark light";
     static final String SHEET=" duration frames angles columns";
+    static final String STAGE="scene framing"+CAMERA+SHEET;
     static {
         tool("list","List rigs and clips in seconds (* loops). Give mob for bone names.","mob","");
         tool("texture","Label atlas islands. Gray is unused, pink is clear inside a face.","mob variant","mob");
         tool("window","Open the shared live viewer on the host desktop. For a person at the computer.","mob animation","");
-        tool("scene","Storyboard a scene from a checkout-relative JSON file. Set frames=1 for a single moment.","scene time"+CAMERA+SHEET,"scene");
-        tool("film","Write APNG and return a contact sheet. Supply mob or a scene file. fps controls motion, frames controls the sheet.","mob scene fps"+POSE+CAMERA+SHEET,"");
+        tool("scene","Storyboard a scene from a checkout-relative JSON file. Set frames=1 for a single moment.","time "+STAGE,"scene");
+        tool("film","Write APNG (default), looping GIF or MP4 with sound and return a contact sheet. Supply mob or scene. fps controls motion, frames controls the sheet.","mob fps format sounds "+STAGE+POSE,"");
         tool("check","Inspect UVs, texture, pose and motion. Optionally select one animation, give walking speed in blocks/s, or request details.","mob"+POSE+" speed samples details","mob");
         tool("picture","Render a pose. Use animation=walk+attack.swing@0.8 for layers, time in seconds, view=front/side/back/top/three_quarter or yaw and pitch in degrees.","mob"+POSE+CAMERA,"mob");
         tool("pick","Repeat picture arguments with x,y from its top left to identify the visible bone, cube, face and atlas texel.","mob"+POSE+CAMERA+" x y","mob x y");
@@ -44,6 +47,13 @@ public final class Moblab {
             fields.add(key,Json.tree(Map.of("type",type)));
         }
         fields.getAsJsonObject("root").addProperty("description","Absolute path to your mod checkout");
+        if(fields.has("framing")) fields.getAsJsonObject("framing").addProperty("enum",List.of("all","actors"));
+        if(name.equals("film")) {
+            fields.getAsJsonObject("format").addProperty("enum",List.of("apng","gif","mp4"));
+            fields.add("sounds",Json.tree(Map.of("type","array","items",Map.of("type","object","required",List.of("t","sound"),
+                "properties",Map.of("t",Map.of("type","number"),"sound",Map.of("type","string"),
+                "volume",Map.of("type","number"),"pitch",Map.of("type","number"))))));
+        }
         var schema=Map.of("type","object","properties",fields,"required",("root "+required).trim().split(" "),"additionalProperties",false);
         tools.put(name,Json.tree(Map.of("name",name,"description",desc,"inputSchema",schema)).getAsJsonObject());
     }
@@ -68,7 +78,7 @@ public final class Moblab {
                 Preview p=new Preview(assets,o,true);
                 image=p.sheet();
                 if(p.scene!=null && !p.scene.routes.events.isEmpty()) message+="\n"+p.scene.routes.report();
-                if(name.equals("film")) message+="\n"+Png.film(p);
+                if(name.equals("film")) message+="\n"+new Film(p).write();
             }
             case "texture" -> {
                 Atlas atlas=new Atlas(assets.rig(message,str(o,"variant","")),new Check());
@@ -153,7 +163,22 @@ public final class Moblab {
                 (origin!=null && (!origin.equals("http://"+host) || headers.get("Origin").size()!=1))) {
                 x.sendResponseHeaders(403,-1); return;
             }
+            if(x.getRequestURI().getPath().equals("/mcp/replace")) {
+                if(origin!=null || !"POST".equals(x.getRequestMethod()) || !INSTANCE.equals(headers.getFirst("X-Moblab-Replace"))) {
+                    x.sendResponseHeaders(403,-1);
+                    return;
+                }
+                x.sendResponseHeaders(202,-1);
+                retiring.countDown();
+                return;
+            }
             if(!x.getRequestURI().getPath().equals("/mcp")) { x.sendResponseHeaders(404,-1); return; }
+            x.getResponseHeaders().set("X-Moblab-Instance",INSTANCE);
+            if(retiring.getCount()==0) {
+                x.getResponseHeaders().set("Retry-After","1");
+                x.sendResponseHeaders(503,-1);
+                return;
+            }
             if(!x.getRequestMethod().equals("POST")) {
                 x.getResponseHeaders().set("Allow","POST"); x.sendResponseHeaders(405,-1); return;
             }
@@ -177,7 +202,7 @@ public final class Moblab {
     static HttpServer start(int requestedPort) throws IOException {
         ImageIO.setUseCache(false);
         System.setProperty("sun.net.httpserver.maxReqTime","15");
-        System.setProperty("sun.net.httpserver.maxRspTime","90");
+        System.setProperty("sun.net.httpserver.maxRspTime","180");
         HttpServer server=HttpServer.create(new InetSocketAddress("127.0.0.1",requestedPort),32);
         port=server.getAddress().getPort();
         workers.allowCoreThreadTimeOut(true);
@@ -186,12 +211,38 @@ public final class Moblab {
         server.start();
         return server;
     }
+    // The successor is already compiled and running before the current process drains.
+    static void replace(int port,String instance) throws IOException,InterruptedException {
+        URI uri=URI.create("http://127.0.0.1:"+port+"/mcp/replace");
+        HttpURLConnection old=(HttpURLConnection)uri.toURL().openConnection(Proxy.NO_PROXY);
+        try {
+            old.setRequestMethod("POST");
+            old.setRequestProperty("X-Moblab-Replace",instance);
+            old.setConnectTimeout(3000);
+            old.setReadTimeout(180000);
+            require(old.getResponseCode()==202,"Server declined replacement");
+        } finally { old.disconnect(); }
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(190);
+        while(System.nanoTime()<deadline) {
+            Thread.sleep(75);
+            try(Socket probe=new Socket()) {
+                probe.connect(new InetSocketAddress("127.0.0.1",port),500);
+            } catch(ConnectException done) { return; }
+        }
+        throw new IOException("Previous server is still running");
+    }
     public static void main(String[] args) throws Exception {
+        int requested=Integer.getInteger("moblab.port",47321);
+        if(args.length==2 && args[0].equals("--replace")) replace(requested,args[1]);
         HttpServer server;
-        try { server=start(Integer.getInteger("moblab.port",47321)); }
+        try { server=start(requested); }
         catch(BindException busy) { return; }
-        while(System.nanoTime()-last<TimeUnit.HOURS.toNanos(3) || workers.getActiveCount()>0) Thread.sleep(60000);
-        server.stop(1);
+        while(!retiring.await(60,TimeUnit.SECONDS)) {
+            if(System.nanoTime()-last>=TimeUnit.HOURS.toNanos(3) && workers.getActiveCount()==0) break;
+        }
+        while(workers.getActiveCount()>0 || !workers.getQueue().isEmpty()) Thread.sleep(25);
+        server.stop(2);
         workers.shutdown();
+        if(retiring.getCount()==0) System.exit(0);
     }
 }

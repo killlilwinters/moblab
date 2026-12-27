@@ -147,7 +147,9 @@ final class Routes {
             List<V> path=path(at,goal,box,swims);
             boolean arrived=path!=null;
             if(path!=null && path.size()>1) {
-                start.addProperty("animation","walk");
+                String base=str(k,"animation",idle);
+                if(base.equals("walk") || base.equals("move.walk")) base=idle;
+                start.addProperty("animation",base.equals("rest")?"walk":base+"+walk");
                 JsonObject current=start;
                 for(V to:path.subList(1,path.size())) {
                     if(clock>=begin+patience-EPS) { arrived=false; break; }

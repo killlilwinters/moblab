@@ -89,7 +89,7 @@ public final class Suite {
         String report=detour.routes.report();
         expect(report.contains("arrived") && !report.contains("Overlap"),report);
         JsonObject walker=arr(detour.data,"actors").get(0).getAsJsonObject();
-        expect(str(Scene.pose(walker,.5),"animation","").equals("walk"),"Walk precedes then");
+        expect(str(Scene.pose(walker,.5),"animation","").equals("misc.idle+walk"),"Idle under the walk precedes then");
         expect(str(Scene.pose(walker,4.9),"animation","").equals("flutter"),"Then starts on arrival");
         expect(sealed.routes.report().contains("no way"),"Unreachable goal");
         JsonObject stuck=arr(sealed.data,"actors").get(0).getAsJsonObject();
@@ -108,10 +108,11 @@ public final class Suite {
         expect(routes.clear(start,start,box,false),"Small actor fits");
         expect(!routes.clear(start,start,new V(1.2,1,0),false),"Wide actor does not fit");
         JsonObject actor=options("mob","puff","at",new double[]{-.5,0,.5},"keys",List.of(
-            options("walk_to",new double[]{1.5,0,.5},"patience",.25,"speed",1,
+            options("walk_to",new double[]{1.5,0,.5},"animation","listen","patience",.25,"speed",1,
                 "then",options("animation","wrong"),"otherwise",options("animation","listen"))));
         routes.prepare(actor,assets.rig("puff",""),3);
         expect(routes.report().contains("gave up after 0.25"),"Patience");
+        expect(str(Scene.pose(actor,.1),"animation","").equals("listen+walk"),"Keep the authored base under walk");
         JsonObject stopped=Scene.pose(actor,2);
         near(V.read(stopped.get("at")).sub(start).length(),.25);
         expect(str(stopped,"animation","").equals("listen"),"Never start then on timeout");
@@ -157,12 +158,115 @@ public final class Suite {
             args.addProperty("mob","puff");
             var content=arr(obj(rpc(c,"tools/call",call),"result"),"content");
             expect(content.size()==2 && str(content.get(1).getAsJsonObject(),"mimeType","").equals("image/png"),"Image content");
+            var uri=URI.create("http://127.0.0.1:"+Moblab.port+"/mcp/replace");
+            var retire=HttpRequest.newBuilder(uri).POST(HttpRequest.BodyPublishers.noBody());
+            expect(c.send(retire.build(),HttpResponse.BodyHandlers.discarding()).statusCode()==403,"Refuse unmarked replacement");
+            retire.header("X-Moblab-Replace",Moblab.INSTANCE);
+            expect(c.send(retire.copy().header("Origin","https://example.invalid").build(),
+                HttpResponse.BodyHandlers.discarding()).statusCode()==403,"Refuse browser replacement");
+            expect(c.send(retire.build(),HttpResponse.BodyHandlers.discarding()).statusCode()==202,"Start replacement");
+            expect(send(c,"{}",null).statusCode()==503,"Signal draining to clients");
         } finally { server.stop(0); Moblab.workers.shutdown(); }
+    }
+
+    static void media() throws Exception {
+        Film original=new Film(new Preview(assets,options("mob","sprig"),true));
+        expect(original.format.equals("apng") && original.fps==12 && original.size==288,"Keep APNG defaults");
+        var scene=options("scene","examples/detour.json","framing","actors","format","gif");
+        Preview actors=new Preview(assets,scene,true);
+        Camera tight=new Camera(scene,actors.view),wide=new Camera(scene,actors.view);
+        actors.fit(tight,.1);
+        wide.fit(actors.geometry(.1,wide));
+        expect(tight.span()<wide.span(),"Exclude scenery when framing actors");
+        Film gif=new Film(actors);
+        expect(gif.size==480 && gif.fps==16,"Chat defaults");
+        var o=options("mob","sprig","format","gif","animation","flutter","size",224,"fps",16);
+        Film film=new Film(new Preview(assets,o,true));
+        String report=film.write();
+        Path path=Path.of(report.lines().findFirst().orElseThrow());
+        expect(report.contains("1.000 s | 224x224 | "+Files.size(path)+" bytes | silent"),"GIF details");
+        byte[] data=Files.readAllBytes(path);
+        expect(new String(data,784,11,java.nio.charset.StandardCharsets.US_ASCII).equals("NETSCAPE2.0")
+            && data[797]==0 && data[798]==0,"GIF loops forever");
+        var reader=ImageIO.getImageReadersByFormatName("gif").next();
+        try(var input=ImageIO.createImageInputStream(path.toFile())) {
+            reader.setInput(input);
+            expect(reader.getNumImages(true)==16,"GIF frame count");
+            BufferedImage canvas=new BufferedImage(224,224,BufferedImage.TYPE_INT_ARGB);
+            var g=canvas.createGraphics();
+            int ticks=0;
+            for(int i=0;i<16;i++) {
+                var meta=(javax.imageio.metadata.IIOMetadataNode)reader.getImageMetadata(i).getAsTree("javax_imageio_gif_image_1.0");
+                var pos=meta.getElementsByTagName("ImageDescriptor").item(0).getAttributes();
+                var control=meta.getElementsByTagName("GraphicControlExtension").item(0).getAttributes();
+                ticks+=Integer.parseInt(control.getNamedItem("delayTime").getNodeValue());
+                g.drawImage(reader.read(i),Integer.parseInt(pos.getNamedItem("imageLeftPosition").getNodeValue()),
+                    Integer.parseInt(pos.getNamedItem("imageTopPosition").getNodeValue()),null);
+                if(i==5) snapshot("gif-motion",canvas);
+            }
+            g.dispose();
+            expect(ticks==100,"GIF timing compensates for centisecond rounding");
+        } finally { reader.dispose(); Files.delete(path); }
+
+        Path root=Files.createTempDirectory(assets.outputDirectory(),"sound-test-");
+        Path mod=root.resolve("src/main/resources/assets/example");
+        Files.createDirectories(mod.resolve("geckolib/models/entity"));
+        Files.createDirectories(mod.resolve("sounds"));
+        Files.writeString(mod.resolve("sounds/tap.ogg"),"fixture");
+        Files.writeString(mod.resolve("sounds.json"),"""
+            {"tap":{"sounds":["example:tap"]},
+             "random":{"sounds":["example:tap",{"name":"example:tap","weight":9,"pitch":0.25}]},
+             "bell":{"sounds":[{"name":"minecraft:bell","type":"event","pitch":1.5,"volume":0.5}]},
+             "cycle":{"sounds":[{"name":"example:cycle","type":"event"}]}}
+            """);
+        Path index=root.resolve("indexes/1.json");
+        Files.createDirectories(index.getParent());
+        String one="1".repeat(40),two="2".repeat(40);
+        Files.writeString(index,Json.encode(options("objects",options("minecraft/sounds.json",options("hash",one),
+            "minecraft/sounds/bell.ogg",options("hash",two)))));
+        Path store=root.resolve("objects");
+        Files.createDirectories(store.resolve("11"));
+        Files.createDirectories(store.resolve("22"));
+        Files.writeString(store.resolve("11/"+one),"""
+            {"bell":{"sounds":[{"name":"bell","volume":0.7,"pitch":2}]}}
+            """);
+        Files.writeString(store.resolve("22/"+two),"fixture");
+        var fake=new Assets(root.toString(),"");
+        Sounds sounds=new Sounds(fake,index);
+        var sample=sounds.resolve("example:bell","example",1,1,0);
+        near(sample.pitch(),2);
+        near(sample.volume(),.35);
+        expect(sample.path().equals(store.resolve("22/"+two)),"Resolve hashed sound through event");
+        near(sounds.resolve("tap","example",1,.01,0).pitch(),.5);
+        expect(sounds.resolve("cycle","example",1,1,0)==null,"Bound event recursion");
+        Sounds a=new Sounds(fake,index),b=new Sounds(fake,index);
+        Set<Double> pitches=new HashSet<>();
+        for(int i=0;i<32;i++) {
+            var chosen=a.resolve("random","example",1,1,0);
+            if(!chosen.equals(b.resolve("random","example",1,1,0))) throw new AssertionError("Unstable sound");
+            pitches.add(chosen.pitch());
+        }
+        expect(pitches.size()==2,"Weighted deterministic variants");
+        Clip clip=Clip.load("clip",options("animation_length",1,"loop",true,
+            "sound_effects",options("0.25",List.of(options("effect","example:bell"),options("effect","example:tap")))));
+        sounds.clip(clip,0,2,.5,2);
+        expect(sounds.cues.size()==4,"Looped animation cues and arrays");
+        near(sounds.cues.get(0).t(),.75);
+        near(sounds.cues.get(2).t(),1.75);
+        sounds.explicit(options("sounds",List.of(options("sound","absent","t",.1))),film);
+        sounds.resolve();
+        expect(sounds.report().contains("Missing sounds: absent") && sounds.tracks.size()==4,"Report missing, keep valid cues");
+        String command=String.join(" ",Video.command("ffmpeg",film,sounds,path));
+        expect(command.contains("asetrate=96000") && command.contains("adelay=36000S") && command.contains("amix=inputs=4")
+            && command.contains("alimiter") && command.contains("libx264") && command.contains("yuv420p")
+            && command.contains("+faststart") && command.contains("aac"),"Timed, limited MP4 audio and video");
     }
 
     static void snapshot(String name,JsonObject o) throws Exception {
         o.addProperty("size",224);
-        BufferedImage actual=new Preview(assets,o,false).picture();
+        snapshot(name,new Preview(assets,o,false).picture());
+    }
+    static void snapshot(String name,BufferedImage actual) throws Exception {
         Path path=snapshots.resolve(name+".png");
         if(renew) {
             Files.createDirectories(snapshots);
@@ -191,6 +295,7 @@ public final class Suite {
         assets=new Assets(Path.of(".").toAbsolutePath().toString(),"");
         models();
         navigation();
+        media();
         snapshot("beetle",options("mob","sprig","animation","flutter","time",.25,"yaw",-35,"pitch",18));
         snapshot("hare",options("mob","puff","animation","listen","time",.5,"view","front"));
         snapshot("night",options("mob","sprig","dark",true,"yaw",155,"pitch",12));

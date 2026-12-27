@@ -79,10 +79,13 @@ final class Scene {
         return state;
     }
     List<Quad> geometry(double time) throws IOException {
-        List<Quad> out=new ArrayList<>(fixed);
+        return geometry(time,false);
+    }
+    List<Quad> geometry(double time,boolean actorsOnly) throws IOException {
+        List<Quad> out=actorsOnly?new ArrayList<>():new ArrayList<>(fixed);
         for(JsonElement element:arr(data,"actors")) {
             JsonObject o=pose(element.getAsJsonObject(),time);
-            if(o==null || flag(o,"hidden")) continue;
+            if(o==null || flag(o,"hidden") || (actorsOnly && num(o,"scale",1)<=.001)) continue;
             V rot=new V(num(o,"pitch",0),num(o,"yaw",0),num(o,"roll",0));
             Mat m=Mat.pose(V.ZERO,rot,V.read(o.get("at")).mul(16),V.ONE);
             if(o.has("mob")) {
@@ -93,6 +96,7 @@ final class Scene {
             else Props.item(assets,out,str(o,"item",""),m.then(Mat.scale(num(o,"scale",.5))));
             require(out.size()<=20000,"Too many scene faces");
         }
+        if(actorsOnly) return out;
         for(JsonElement element:arr(data,"particles")) {
             JsonObject o=pose(element.getAsJsonObject(),time);
             if(o==null) continue;

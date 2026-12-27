@@ -1,4 +1,5 @@
 /run/
+/moblab.local.json
 *.class
 *.log
 __pycache__/

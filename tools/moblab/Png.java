@@ -3,10 +3,8 @@ package moblab;
 import java.awt.image.*;
 import java.io.*;
 import java.nio.ByteBuffer;
-import java.nio.file.*;
 import java.util.zip.*;
 import static java.nio.charset.StandardCharsets.US_ASCII;
-import static moblab.Assets.*;
 
 final class Png implements AutoCloseable {
     final DataOutputStream out;
@@ -59,17 +57,5 @@ final class Png implements AutoCloseable {
     public void close() throws IOException {
         compressor.end();
         try(out) { if(index==frames) chunk("IEND",new byte[0]); }
-    }
-    static Path film(Preview p) throws IOException {
-        int fps=count(p.o,"fps",12,1,30);
-        int frames=Math.max(2,(int)Math.round(fps*p.duration));
-        require(frames<=180 && (long)frames*p.size*p.size<=30000000,"Reduce film duration, fps or size");
-        Camera cam=new Camera(p.o,p.view);
-        for(int i=0;i<frames;i++) cam.fit(p.geometry(p.time+i/(double)fps,cam));
-        Path path=p.assets.output(".apng");
-        try(var stream=Files.newOutputStream(path); Png png=new Png(stream,p.size,p.size,frames,fps)) {
-            for(int i=0;i<frames;i++) png.frame(p.render(p.time+i/(double)fps,cam,cam.span(),p.size,p.size).image);
-        }
-        return path;
     }
 }
