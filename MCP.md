@@ -4,6 +4,8 @@ Run `python -X utf8 tools/moblab/moblab.py serve` with Python 3.13. The command 
 
 For a client that launches a standard input/output process, use the Python 3.13 executable and the arguments `-X utf8 <absolute-script-path> stdio`. That small bridge starts the same service on demand. A URL-only client needs a running server. The service exits after three idle hours. Closing a client does not stop it.
 
+Run `serve --replace` after installing a new version or changing the environment. It compiles first, waits for the old service to finish its requests, and reuses the same port. CLI and stdio clients retry automatically. The bridge announces `notifications/tools/list_changed` on the next exchange with a different instance. Direct HTTP clients should retry HTTP 503 after the indicated delay and reconnect on a brief connection refusal. Desktop windows close at handoff. A pre-1.1 server needs one coordinated restart or an idle exit first.
+
 ## Wire format
 
 Send `Content-Type: application/json` and `Accept: application/json, text/event-stream`. An example exchange follows. Replace `ROOT` throughout with an absolute local checkout path. The client can use the path of this repository for the demos.
@@ -12,7 +14,7 @@ Send `Content-Type: application/json` and `Accept: application/json, text/event-
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"preview","version":"1"}}}
 ```
 ```json
-{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"moblab","version":"1.0"}}}
+{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"moblab","version":"1.1"}}}
 ```
 
 Send `notifications/initialized`, then `tools/list` for the current schemas. Wrap the request examples below as the `params` of a `tools/call` request.
@@ -125,14 +127,61 @@ The [detour](examples/detour.json) and [sealed goal](examples/sealed.json) files
 - `walk_to` searches a block grid with one-block steps, a flat floor at zero, default speed 1.2 blocks/s, and patience 10 s. Walks delay later keys until they finish. `then` starts only on arrival. `otherwise` defaults to idle. Water requires `swims: true`. Override collision `width` and `height` on an actor if its registered size is unavailable. Block collision defaults to a solid unit cube. Override `solid` or `height` for decorative models. Swept collisions with solids include actor, block and time, even between sampled frames.
 - Up to 12 actors and 64 particles are supported. The search is bounded to 4096 cells. Paths avoid solid blocks, without coordinating actors with each other. Use explicit keys to stage interactions.
 
+Set `framing=actors` to fit all visible actors across the sampled times, ignoring blocks, particles and actors at scale 0.001 or smaller. The default `all` includes the scenery. The film camera samples every output frame. The storyboard camera samples its own tiles.
+
+Routes take clear diagonal shortcuts using the actor's entire collision box. They ease at departure and arrival, steer into corners and turn toward the final yaw. Use `"snap":true` on a yaw key to turn instantly. The animation on a `walk_to` key stays underneath the gait, defaulting to `misc.idle` or rest.
+
+Both `walk_to` and ordinary position keys drive stride. At 20 Hz, horizontal distance times four sets a target capped at one. Speed moves 40% toward that target each tick and accumulates into walk position. Babies use triple position. Set `walk` explicitly to override speed, or `"gait":false` to disable procedural motion. For rolling parts, add `"while_moving":"move.roll","distance_per_loop":1.57` to an actor or key. Distance is measured in blocks from that key, and the clip holds its phase at rest. By default one loop covers the actor's speed times the clip length. Use `"while_moving":null` to clear the layer.
+
+#### Gaits
+
+The built-in fallback recognizes four legs named `leg_fr`, `leg_fl`, `leg_hr`, `leg_hl`. To replace guessed motion, set `"gaits":"gaits.json"` in `moblab.json` and put a file like this at that checkout-relative path.
+
+```json
+{"sprig":{"speed":2.2,"clips":["misc.idle"],"bones":{
+  "leg_fr":{"rotation":["math.cos(query.walk_pos*38.17)*80*query.walk_speed",0,0],"position":[0,0,0],"scale":1},
+  "leg_fl":{"rotation":["-math.cos(query.walk_pos*38.17)*80*query.walk_speed",0,0]}
+}}}
+```
+
+Each rig's optional `speed` is the route default in blocks per second. Actor and key speeds take precedence. Omit `clips` to apply a gait to every clip. The built-in walk also enables it. Empty `bones` disables the guess. Rotation in degrees and position in model units add to the animation channels with the same axis signs. Scale multiplies. Expressions support `query.walk_pos`, `query.walk_speed` (0–1), `query.anim_time` (clip seconds), `query.life_time` (scene seconds), `query.head_yaw` and `query.head_pitch` (degrees).
+
 ### film
 
-Supply either `mob` or `scene`. Accepts Pose, Camera, Sequence, and `fps` (1–30, default 12). The PNG sheet uses `frames`. APNG length follows duration and fps, limited to 180 frames and 30 million pixels total. The animation stays on disk.
+Supply either `mob` or `scene`. Accepts Pose, Camera, Sequence, `framing`, `fps` (1–30), `format` and `sounds`. The PNG sheet uses `frames`, default six. The animation stays on disk. All formats report an absolute path, duration, dimensions, byte count and sound status.
+
+| format | Defaults | Limits |
+| --- | --- | --- |
+| `apng` (default) | 288 px, 12 fps, silent | 180 frames, 30 million pixels |
+| `gif` | 480 px, 16 fps, silent, loops forever | 600 frames, 96 million pixels |
+| `mp4` | 480 px, 16 fps, H.264 yuv420p with faststart, stereo AAC | Same as GIF, even size |
+
+Explicit `size` (64–640) also sets the sheet tile size. The sheet defaults to 288 px per tile even for GIF and MP4.
 
 ```json
 {"name":"film","arguments":{"root":"ROOT","mob":"sprig","animation":"flutter","fps":12,"size":256,"frames":4,"columns":4}}
 ```
-> sprig · ROOT/run/moblab/mob-….apng · 1024x280 · ROOT/run/moblab/mob-….png + PNG
+> sprig · ROOT/run/moblab/mob-….apng · 1.000 s | 256x256 | … bytes | silent · 1024x280 · ROOT/run/moblab/mob-….png + PNG
+
+```json
+{"name":"film","arguments":{"root":"ROOT","mob":"sprig","animation":"flutter","format":"gif","size":320,"yaw":-28,"pitch":18}}
+```
+> sprig · ROOT/run/moblab/mob-….gif · 1.000 s | 320x320 | 135643 bytes | silent · contact sheet + PNG
+
+```json
+{"name":"film","arguments":{"root":"ROOT","scene":"examples/detour.json","format":"mp4","framing":"actors","sounds":[{"t":1.2,"sound":"minecraft:block.wood.step","volume":0.8,"pitch":1.1}]}}
+```
+> film · ROOT/run/moblab/mob-….mp4 · 5.000 s | 480x480 | … bytes | 1 cue: minecraft:block.wood.step · contact sheet + PNG
+
+#### Sound and local settings
+
+Only MP4 needs FFmpeg with libx264 and AAC. Before starting the server, set `MOBLAB_FFMPEG` to the executable or put it on `PATH`. For a specific local game version set `MOBLAB_ASSET_INDEX` to the JSON file under the game's `assets/indexes`. Otherwise the launcher looks for the highest numeric index in the NeoForm and standard game asset stores. The index and adjacent hashed objects are read locally. Account and profile files are never needed.
+
+The ignored `moblab.local.json` at the launch checkout root accepts `ffmpeg` and `assetIndex` paths. Environment variables take precedence, and FFmpeg on `PATH` takes precedence over the local setting. An MCP request cannot select a program to execute.
+
+Add `sounds` to a scene JSON file or a film call, including a single mob. Both lists combine with clip `sound_effects` keyframes such as `{"0.25":{"effect":"example:tap"}}`. Cue `t` is absolute timeline time in seconds. A time offset skips earlier cues. Each cue has `sound` and optional `pitch` and `volume`, both defaulting to one. Up to 64 cues can start in a film.
+
+Use namespaced events from `assets/<namespace>/sounds.json`. The resolver follows nested event references, selects weighted variants with a fixed seed, and combines pitch and volume. Final pitch is limited to 0.5–2 and changes playback speed. The mix uses a peak limiter. Missing names produce warnings. A film with no resolved cues has a silent AAC track. Sounds triggered only by game code need explicit cues.
 
 ### window
 

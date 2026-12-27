@@ -27,15 +27,28 @@ In the window, drag to rotate and scroll to zoom. Pick a clip, pause, scrub, or 
 
 ## See the motion
 
+![Sprig opening and closing its wings in a loop](docs/sprig.gif)
+
+```powershell
+.\moblab.cmd film mob=sprig animation=flutter format=gif size=320 yaw=-28 pitch=18
+.\moblab.cmd film scene=examples/detour.json format=mp4 framing=actors yaw=-14 pitch=23
+```
+
+To show motion in chat, attach the returned GIF or MP4. Each export also includes a PNG contact sheet. GIFs use a single palette, loop forever, and need only Java. MP4 uses your own FFmpeg with H.264 and AAC. Both default to 480 px and 16 fps. Leaving out `format` keeps the original APNG defaults.
+
+For video sound, add a `sounds` array to the scene or film request. Moblab also reads animation `sound_effects`. It resolves event names through local sound catalogs and warns about missing events. The example creatures have no recorded sounds. See [film](MCP.md#film) for setup and a timed cue.
+
 ![Six moments of the beetle opening and closing its wings](docs/flutter.png)
 
-`sheet` keeps the camera scale fixed across time. `film` also writes a looping APNG. Use `animation=idle+flutter@0.6` to layer motion, or compare a working tree to a local commit with `ref=HEAD`. Repeat a picture request with `pick` and pixel coordinates to find the visible bone, cube, face, and texture coordinates.
+`sheet` keeps the camera scale fixed across time. Use `animation=idle+flutter@0.6` to layer motion, or compare a working tree to a local commit with `ref=HEAD`. Repeat a picture request with `pick` and pixel coordinates to find the visible bone, cube, face, and texture coordinates.
 
 ![Sprig walks around a tree to meet Puff](docs/detour.png)
 
 [Detour](examples/detour.json) sends a beetle around a tree and starts an animation after it arrives. [Sealed goal](examples/sealed.json) shows the failure action. The router accounts for the actor's width and height, one-block steps, water, and patience. It also checks straight paths between frames for block collisions.
 
-The same thing in Frostbound: a Cane Crane walks around a trunk to the frozen syrup, stands on one leg until its foot freezes on, tugs, comes off, sits down, and looks around to see whether anybody noticed.
+Actors walk according to the distance they travel, even when pulled along a timeline. A [gait file](MCP.md#gaits) can describe a mod's own moving bones. Use `while_moving` for wheels that should stop when the actor does.
+
+In Frostbound a Cane Crane walks around a trunk to the frozen syrup, stands on one leg until its foot freezes on, tugs, comes off, sits down, and looks around to see whether anybody noticed.
 
 ![A Frostbound crane walks around a trunk and plays its scene](docs/crane.png)
 
@@ -55,6 +68,8 @@ The animation and glow mask are optional. For a different layout, put [moblab.js
 For local game assets, set `MOBLAB_VANILLA` to your installed game jar **before starting the server**. The player, game items, block models, and vanilla texture comparison use that jar. Nothing is downloaded. You can also set `vanillaJar` relative to the launch checkout in its config. Moblab does not distribute Minecraft assets.
 
 Use `serve` to start the shared HTTP endpoint, or `stdio` for an on-demand bridge. See [MCP.md](MCP.md) for all nine tools and [AGENTS.md](AGENTS.md) for build and test instructions.
+
+After updating the code or local media settings, run `.\moblab.cmd serve --replace`. The old service finishes its active calls and the new one takes the same port. Reopen any desktop window. Versions before 1.1 need one manual restart or an idle exit before they can be replaced this way.
 
 ## Comparison with Minecraft
 
