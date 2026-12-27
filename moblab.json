@@ -1,0 +1,10 @@
+{
+  "namespace": "lanterns",
+  "assets": "examples/assets",
+  "hitboxes": {"sprig": [0.8, 0.85], "puff": [0.6, 1.0]},
+  "materials": {
+    "moss": "#6c9479", "soil": "#93614f", "sand": "#e8c38e",
+    "trunk": "#79504b", "leaves": "#497766", "water": "#5fb5ce",
+    "tile": "#b16052", "wall": "#855346", "snow_block": "#cedee6"
+  }
+}

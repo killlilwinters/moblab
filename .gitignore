@@ -1,0 +1,10 @@
+/run/
+*.class
+*.log
+__pycache__/
+.DS_Store
+.idea/
+.vscode/
+*.iml
+.env
+*.jar
