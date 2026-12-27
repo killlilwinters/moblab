@@ -6,7 +6,7 @@ Preview, animate, and check GeckoLib creatures without launching Minecraft. One 
 
 *Creatures of The Frostbound Journey, drawn by Moblab.*
 
-Moblab was made to help develop **The Frostbound Journey** (Frostbound), a winter total-conversion mod for Minecraft, and is still used for it: while several agents build new creatures side by side, one Moblab process shows each of them their own work. It has been tested with 36 Frostbound creature and effect rigs, [compared with captures from the game](#comparison-with-minecraft). The repository itself comes with two small models of its own, Sprig and Puff, so the examples and tests run offline without a game installation.
+Moblab was developed by **GPT-6.3 Astra** to help make **The Frostbound Journey** (Frostbound), a winter total-conversion mod for Minecraft, and is still used for it: while several agents build new creatures side by side, one Moblab process shows each of them their own work. It has been tested with 36 Frostbound creature and effect rigs, [compared with captures from the game](#comparison-with-minecraft). The repository itself comes with two small models of its own, Sprig and Puff, so the examples and tests run offline without a game installation.
 
 ![Sprig, a bell beetle, from four angles](docs/views.png)
 
