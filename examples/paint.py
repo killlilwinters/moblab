@@ -98,16 +98,16 @@ s.cube([-5, 4, -8], [10, 7, 5], "48867e",
 s.current["cubes"][-1]["inflate"] = 0.06
 s.cube([-1, 4.9, -9], [2, 1, 1], "ffe39a")
 for sign, side in [(-1, "r"), (1, "l")]:
-    s.bone("wing_" + side, [0, 9, -3], "body", [0, 0, sign * 8])
-    s.cube([0.15 if sign > 0 else -5.15, 8, -3], [5, 3, 10], "74c4a6")
-    s.cube([4.8 if sign > 0 else -5.8, 8, -2], [1, 2, 8], "df9959")
+    s.bone("wing_" + side, [0, 10.9, -3], "body", [0, 0, sign * 8])
+    s.cube([0.5 if sign > 0 else -5.5, 8, -3], [5, 3, 10], "74c4a6")
+    s.cube([4.9 if sign > 0 else -5.9, 8.3, -2], [1, 2, 8], "df9959")
     s.bone("antenna_" + side, [3*sign, 10, -6], "head", [12, 0, sign*23])
     s.cube([sign*3-.5, 10, -6.5], [1, 4, 1], "344052")
     s.cube([sign*3-1, 13, -7], [2, 2, 2], "ffd273", glowing=True)
     for z, part in [(-2, "f"), (4, "h")]:
-        s.bone("leg_" + part + side, [sign*4, 4, z], "body")
-        s.cube([sign*4-1, 0, z-1], [2, 4, 2], "644052")
-        s.cube([sign*4-1, 0, z-2], [2, 1, 1], "c78154")
+        s.bone("leg_" + part + side, [sign*3.8, 4, z], "body")
+        s.cube([sign*3.8-1, 0, z-1], [2, 4, 2], "644052")
+        s.cube([sign*3.8-1, 0, z-2], [2, 1, 1], "c78154")
 s.save({"misc.idle": dict(loop=True, animation_length=2, bones={"head": {"rotation": wave(0, 6)},
         "antenna_l": {"rotation": wave(2, 12)}, "antenna_r": {"rotation": wave(2, -12)}}),
         "move.flutter": dict(loop=True, animation_length=1, bones={"root": {"position": open_close(1, 2)},
@@ -122,6 +122,7 @@ p.bone("body", [0, 4, 0])
 p.cube([-3, 2, -3], [6, 7, 7], "becbd5", ["~~~~~~", "..++..", ".++++.", ".++++.", ".++++.", "..++..", "~~~~~~"])
 p.cube([-2, 3, 3.6], [4, 4, 3], "f0e6d2")
 p.cube([-4, 7, -4], [8, 2, 8], "c45247", ["--ff--ff", ".r..rr.."])
+p.current["cubes"][-1]["inflate"] = 0.06
 p.cube([1, 4, -4.5], [2, 4, 1], "dc6553")
 p.bone("head", [0, 9, -1], "body")
 p.cube([-4, 8.6, -5], [8, 6, 7], "e3e2d7", [".~~..~~.", "..~..~..", ".s....s.", ".@.rr.@.", "rr.++.rr", "..++++.."])
