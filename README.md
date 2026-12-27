@@ -2,9 +2,13 @@
 
 Preview, animate, and check GeckoLib creatures without launching Minecraft. One Java process serves a desktop viewer, a command line, and any number of local MCP clients. Every request identifies a checkout, so teammates or agents can work on separate copies without swapping asset folders.
 
-![Sprig, a bell beetle, from four angles](docs/views.png)
+![Eight creatures of the Frostbound mod, drawn by Moblab](docs/frostbound.png)
 
-Moblab was made to help develop **The Frostbound Journey** (Frostbound), a Minecraft mod. It has been tested with 36 of its creature and effect rigs. The two examples in this repository are original Moblab models, Sprig and Puff. The examples and tests run offline without a game installation.
+*Creatures of The Frostbound Journey, drawn by Moblab.*
+
+Moblab was made to help develop **The Frostbound Journey** (Frostbound), a winter total-conversion mod for Minecraft, and is still used for it: while several agents build new creatures side by side, one Moblab process shows each of them their own work. It has been tested with 36 Frostbound creature and effect rigs, [compared with captures from the game](#comparison-with-minecraft). The repository itself comes with two small models of its own, Sprig and Puff, so the examples and tests run offline without a game installation.
+
+![Sprig, a bell beetle, from four angles](docs/views.png)
 
 ## Quick start
 
@@ -30,6 +34,10 @@ In the window, drag to rotate and scroll to zoom. Pick a clip, pause, scrub, or 
 ![Sprig walks around a tree to meet Puff](docs/detour.png)
 
 [Detour](examples/detour.json) sends a beetle around a tree and starts an animation after it arrives. [Sealed goal](examples/sealed.json) shows the failure action. The router accounts for the actor's width and height, one-block steps, water, and patience. It also checks straight paths between frames for block collisions.
+
+The same thing in Frostbound: a Cane Crane walks around a trunk to the frozen syrup, stands on one leg until its foot freezes on, tugs, comes off, sits down, and looks around to see whether anybody noticed.
+
+![A Frostbound crane walks around a trunk and plays its scene](docs/crane.png)
 
 ## Use your assets
 
