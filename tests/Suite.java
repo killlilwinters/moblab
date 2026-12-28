@@ -449,6 +449,9 @@ public final class Suite {
         actors.fit(tight,.1);
         wide.fit(actors.geometry(.1,wide));
         expect(tight.span()<wide.span(),"Exclude scenery when framing actors");
+        Raster still=new Raster(tight,scene,200,200,tight.span()), moved=new Raster(tight,options("panX",.25,"panY",-.5),200,200,tight.span());
+        near(still.cx-moved.cx,.25*.89*200);
+        near(moved.cy-still.cy,-.5*.89*200);
         Film gif=new Film(actors);
         expect(gif.size==480 && gif.fps==16,"Chat defaults");
         var o=options("mob","sprig","format","gif","animation","flutter","size",224,"fps",16);

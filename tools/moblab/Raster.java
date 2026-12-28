@@ -71,8 +71,8 @@ final class Raster {
         light=clamp(num(o,"light",flag(o,"dark")?.18:1),0,1.5);
         if(camera.fov==0) {
             scale=num(o,"zoom",1)*.89*min(w,h)/span;
-            cx=w*.5-scale*(camera.left+camera.rightmost)*.5;
-            cy=h*.5+scale*(camera.top+camera.bottom)*.5;
+            cx=w*.5-scale*((camera.left+camera.rightmost)*.5+num(o,"panX",0)*span);
+            cy=h*.5+scale*((camera.top+camera.bottom)*.5+num(o,"panY",0)*span);
         } else {
             scale=.5*h/tan(toRadians(camera.fov*.5)); cx=w*.5; cy=h*.5;
         }

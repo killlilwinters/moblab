@@ -21,7 +21,7 @@ public final class Moblab {
     static volatile long last=System.nanoTime();
     static final Map<String,JsonObject> tools=new LinkedHashMap<>();
     static final String POSE=" animation time walk stride lookYaw lookPitch baby scale item hand candy thread variant laden chested redNose saddled tamed unarmored rear phased busy raw replace translucent";
-    static final String CAMERA=" view yaw pitch size zoom background player grid dark light";
+    static final String CAMERA=" view yaw pitch size zoom panX panY background player grid dark light";
     static final String SHEET=" duration frames angles columns";
     static final String STAGE="scene framing"+CAMERA+SHEET;
     static {
@@ -40,7 +40,7 @@ public final class Moblab {
         for(String key:("root "+keys).split(" ")) {
             String type=switch(key) {
                 case "frames","columns","size","x","y","fps","samples" -> "integer";
-                case "yaw","pitch","zoom","time","walk","stride","scale","lookYaw","lookPitch","thread","duration","light","rear","speed" -> "number";
+                case "yaw","pitch","zoom","panX","panY","time","walk","stride","scale","lookYaw","lookPitch","thread","duration","light","rear","speed" -> "number";
                 case "player","grid","dark","baby","raw","replace","busy","laden","chested","redNose","saddled","tamed","unarmored","phased","details","translucent" -> "boolean";
                 default -> "string";
             };
