@@ -12,7 +12,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static moblab.Assets.*;
 
 public final class Moblab {
-    static final String VERSION="1.1";
+    static final String VERSION="1.2";
     static final String INSTANCE=UUID.randomUUID().toString();
     static final CountDownLatch retiring=new CountDownLatch(1);
     static int port;
@@ -47,6 +47,12 @@ public final class Moblab {
             fields.add(key,Json.tree(Map.of("type",type)));
         }
         fields.getAsJsonObject("root").addProperty("description","Absolute path to your mod checkout");
+        if(fields.has("scene")) fields.getAsJsonObject("scene").addProperty("description",
+            "Checkout-relative JSON file or inline JSON string. A player actor accepts item (right), offhand (left), crouch, "
+            +"swing, hurt, dies, sit, swim, lie, fallFlying, skin, slim, use and useHand. "
+            +"Use block, bow, charge, charged, rocket, trident, spear, spyglass, horn, brush, eat, drink, cast or none. "
+            +"Set arms.right or arms.left to pitch or [pitch,yaw,roll] in degrees (-90 reaches forward). "
+            +"Keys ease each arm. Set it to null to resume automatic motion.");
         if(fields.has("framing")) fields.getAsJsonObject("framing").addProperty("enum",List.of("all","actors"));
         if(name.equals("film")) {
             fields.getAsJsonObject("format").addProperty("enum",List.of("apng","gif","mp4"));
@@ -94,6 +100,7 @@ public final class Moblab {
             }
             default -> throw new IllegalArgumentException("Unknown tool "+name);
         }
+        if(!assets.missingSprites.isEmpty()) message+="\nMissing item textures: "+String.join(", ",assets.missingSprites);
         return result(assets,message,image);
     }
     static JsonObject result(Assets assets,String message,BufferedImage image) throws IOException {

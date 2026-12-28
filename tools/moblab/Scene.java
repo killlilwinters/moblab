@@ -29,7 +29,7 @@ final class Scene {
         }
         require(arr(data,"actors").size()<=12 && arr(data,"particles").size()<=64,"At most 12 actors and 64 particles");
         require(arr(data,"strips").size()<=96,"At most 96 strips");
-        Blocks blocks=new Blocks(assets);
+        Blocks blocks=assets.models;
         for(JsonElement element:arr(data,"blocks")) {
             JsonObject b=element.getAsJsonObject();
             V start=V.read(b.get("at")),size=b.has("size")?V.read(b.get("size")):V.ONE;
@@ -89,7 +89,8 @@ final class Scene {
         if(time<prev || time>=num(source,"end",Double.MAX_VALUE)) return null;
         JsonObject state=new JsonObject();
         source.entrySet().forEach(e->{if(!e.getKey().equals("keys")) state.add(e.getKey(),e.getValue());});
-        double animationStart=prev,blend=0,priorTime=0;
+        double animationStart=prev,blend=0,priorTime=0,useStart=prev,flyStart=prev;
+        double swim=flag(source,"swim")?1:0;
         String prior="";
         double swing=flag(source,"swing")?prev:-10,hurt=flag(source,"hurt")?prev:-10;
         double death=flag(source,"dies")?prev:Double.POSITIVE_INFINITY;
@@ -99,6 +100,16 @@ final class Scene {
             require(t>=prev,"Scene keys must be in time order");
             if(time<t) {
                 double f=(time-prev)/(t-prev);
+                if(key.has("arms")) {
+                    JsonObject next=new JsonObject();
+                    for(String side:List.of("right","left")) {
+                        JsonElement arms=key.get("arms");
+                        if(arms.isJsonNull()) next.add(side,JsonValue.NULL);
+                        else if(arms.getAsJsonObject().has(side)) next.add(side,arms.getAsJsonObject().get(side));
+                    }
+                    state.add("_armsTo",next);
+                    state.addProperty("_armsMix",f*f*(3-2*f));
+                }
                 if(key.has("at")) {
                     V p=V.read(state.get("at")).mix(V.read(key.get("at")),Motion.ease(key,f,t-prev));
                     state.add("at",Json.tree(new double[]{p.x,p.y,p.z}));
@@ -122,6 +133,9 @@ final class Scene {
                 animationStart=t;
             }
             if(flag(key,"swing")) swing=t;
+            if(key.has("use")) useStart=t;
+            if(flag(key,"fallFlying")) flyStart=t;
+            swim=swim(swim,state,t-prev);
             if(flag(key,"hurt")) hurt=t;
             if(flag(key,"dies")) death=t;
             if(state.has("held_by") && (!key.has("held_by") || key.get("held_by").isJsonNull()) && !flag(key,"_physics")) {
@@ -132,14 +146,30 @@ final class Scene {
                 state.remove("held_by");
             }
             if(key.has("at") || (key.has("held_by") && !key.get("held_by").isJsonNull())) state.remove("_release");
-            key.entrySet().forEach(e->{if(e.getValue().isJsonNull()) state.remove(e.getKey()); else state.add(e.getKey(),e.getValue());});
+            for(var e:key.entrySet()) {
+                if(e.getValue().isJsonNull()) state.remove(e.getKey());
+                else if(e.getKey().equals("arms")) {
+                    JsonObject arms=obj(state,"arms").deepCopy();
+                    obj(key,"arms").entrySet().forEach(a->arms.add(a.getKey(),a.getValue()));
+                    state.add("arms",arms);
+                } else state.add(e.getKey(),e.getValue());
+            }
             if(key.has("heading")) state.add("yaw",key.get("heading"));
             prev=t;
         }
         if(time>=death+1) return null;
         if(time>=death) state.addProperty("_fall",Math.sqrt(Math.min(1,(time-death)*1.6)));
         if(time<hurt+.5 || time>=death) state.addProperty("_hurt",true);
-        if(time<swing+.3) state.addProperty("_swing",(time-swing)/.3);
+        double swingTicks=6;
+        if(flag(state,"player")) {
+            state.addProperty("_useTicks",num(state,"useTicks",(time-useStart)*20));
+            state.addProperty("_swim",swim(swim,state,time-prev));
+            state.addProperty("_flyTicks",20*(time-flyStart));
+            int hand=str(state,"swingHand","right").equals("left")?-1:1;
+            Spear spear=Spear.of(PlayerPose.item(state,hand),0,0);
+            if(spear!=null) swingTicks=spear.duration();
+        }
+        if(time<swing+swingTicks/20) state.addProperty("_swing",(time-swing)*20/swingTicks);
         double elapsed=time-animationStart;
         if(elapsed<blend) {
             state.addProperty("_from",prior);
@@ -149,6 +179,9 @@ final class Scene {
         }
         state.addProperty("local",Math.max(0,elapsed-blend)+num(state,"offset",0));
         return state;
+    }
+    static double swim(double amount,JsonObject state,double seconds) {
+        return Math.clamp(amount+(flag(state,"swim")?1:-1)*seconds*20*.09,0,1);
     }
     JsonObject state(JsonObject actor,double time) {
         JsonObject state=pose(actor,time);
@@ -198,7 +231,7 @@ final class Scene {
                 }
             }
             Mat m=parent.then(Mat.pose(V.ZERO,rot,at,V.ONE));
-            if(o.has("_fall")) {
+            if(o.has("_fall") && !flag(o,"player")) {
                 double angle=90*num(o,"_fall",0);
                 m=Player.rotate(m,new V(0,4*Math.sin(Math.toRadians(angle)),0),0,0,angle);
             }
@@ -225,7 +258,7 @@ final class Scene {
             if(actor.rig!=null) actor.rig.draw(assets,out,o,actor.bones);
             else if(flag(o,"player")) Player.draw(assets,out,actor.bones,o);
             else Props.item(assets,out,str(o,"item",""),actor.world.then(Mat.scale(num(o,"scale",.5))));
-            if(flag(o,"_hurt")) for(int n=start;n<out.size();n++) out.get(n).hurt=true;
+            if(flag(o,"_hurt") && !flag(o,"player")) for(int n=start;n<out.size();n++) out.get(n).hurt=true;
             require(out.size()<=20000,"Too many scene faces");
         }
         if(actorsOnly) return out;

@@ -49,7 +49,7 @@ class Preview {
             } else edge=bounds.rightmost;
             result.addAll(actor);
         }
-        if(flag(o,"player")) Props.player(assets,result,Mat.I.move(cam.right.mul(Double.isFinite(edge)?edge+13:0)));
+        if(flag(o,"player")) Props.player(assets,result,Mat.I.move(cam.right.mul(Double.isFinite(edge)?edge+13:0)),seconds);
         require(result.size()<=20000,"Too many faces");
         return result;
     }

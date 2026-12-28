@@ -116,10 +116,13 @@ final class Quad {
     boolean hurt;
     int tint=-1;
     Quad(V[] points,int side,UV uv,Material mat,String key) {
+        this(points,side,uv,mat,key,false);
+    }
+    Quad(V[] points,int side,UV uv,Material mat,String key,boolean reflected) {
         int[] k=Cube.CORNERS[side];
         int i=(-uv.turns())&3;
         a=points[k[i]]; b=points[k[(i+1)&3]]; c=points[k[(i+2)&3]]; d=points[k[(i+3)&3]];
-        normal=b.sub(a).cross(d.sub(a)).unit().mul(side==5?-1:1);
+        normal=b.sub(a).cross(d.sub(a)).unit().mul((side==5)^reflected?-1:1);
         this.uv=uv; this.mat=mat; label=key+" "+Cube.DIR[side];
     }
     static void box(List<Quad> out,Mat m,V origin,V size,Material mat,int u,int v,String label) {

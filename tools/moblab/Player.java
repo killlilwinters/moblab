@@ -2,7 +2,7 @@ package moblab;
 
 import java.io.IOException;
 import java.util.*;
-import static java.lang.Math.*;
+
 import static moblab.Assets.*;
 
 final class Player {
@@ -57,72 +57,70 @@ final class Player {
         return parent.move(pivot).then(Mat.pose(V.ZERO,new V(x,y,z),V.ZERO,V.ONE));
     }
     static Map<String,Mat> pose(Mat world,JsonObject o) {
-        Map<String,Mat> bones=new HashMap<>();
-        Mat base=world.then(Mat.scale(.9*num(o,"scale",1)));
-        if(flag(o,"lie")) base=rotate(base,new V(0,4,0),-90,0,0);
-        double speed=o.has("gait") && !flag(o,"gait")?0:clamp(num(o,"walk",0),0,1);
-        double step=cos(num(o,"stride",0)*.6662)*speed;
-        double yaw=num(o,"lookYaw",0),pitch=num(o,"lookPitch",0);
-        double attack=clamp(num(o,"_swing",0),0,1);
-        double twist=sin(sqrt(attack)*PI*2)*.2;
-        boolean crouch=flag(o,"crouch");
-        Mat body=rotate(base,new V(0,crouch?10:12,crouch?3:0),crouch?28:0,toDegrees(twist),0);
-        Mat head=rotate(base,bodyPoint(crouch),pitch,yaw,0);
-        bones.put("root",base);
-        bones.put("body",body);
-        bones.put("head",head);
-        for(int sign:new int[]{-1,1}) {
-            boolean right=sign<0;
-            String side=right?"_r":"_l";
-            Mat leg=rotate(base,new V(sign*2,crouch?10:12,crouch?3:0),-sign*toDegrees(1.4*step)-(crouch?28:0),0,0);
-            bones.put("leg"+side,leg);
-            double x=sign*toDegrees(step),y=0,z=sign*3;
-            if(o.has(right?"item":"offhand")) x=x*.5-18;
-            String use=str(o,"use","none");
-            if(use.equals("bow")) {
-                x=pitch-90; y=yaw+(right?-7:29);
-            } else if(!right && use.equals("block") && o.has("offhand")) {
-                x=-68; y=23;
-            } else if(right) {
-                switch(use) {
-                    case "block" -> { x=x*.3-58; y=-30; }
-                    case "eat" -> { x=-82+5*sin(num(o,"_life",0)*20); y=-27; }
-                    case "spyglass" -> { x=clamp(pitch-109,-151,-54); y=yaw-14; }
-                }
-                x-=toDegrees(sin((1-pow(1-attack,4))*PI)*1.2+sin(attack*PI)*(.7-toRadians(pitch))*.75);
-                y+=toDegrees(2*twist);
-                z-=toDegrees(sin(attack*PI)*.4);
-            }
-            Mat arm=rotate(body,new V(6*sign,10,0),x-(crouch?23:0),y,z);
-            bones.put("arm"+side,arm);
-            bones.put("hand"+side,arm.move(new V(0,-9,-1)));
-        }
-        return bones;
+        return new PlayerPose(o).bones(world);
     }
-    static V bodyPoint(boolean crouch) {
-        return crouch?new V(0,10+12*cos(toRadians(28)),3-12*sin(toRadians(28))):new V(0,24,0);
+    static JsonObject settings(JsonObject o) {
+        return o.has("skin") && o.get("skin").isJsonObject()?obj(o,"skin"):new JsonObject();
+    }
+    static boolean slim(JsonObject o) {
+        JsonObject skin=settings(o);
+        if(skin.has("slim")) return flag(skin,"slim");
+        return flag(o,"slim") || str(skin,"texture","").contains("/slim/");
+    }
+    // UV dimensions stay at the undeformed size even on the larger outer layer.
+    static void box(List<Quad> out,Mat m,V lo,V size,Material mat,int u,int v,double inflate,String label) {
+        V d=V.ONE.mul(inflate);
+        V[] points=Cube.vertices(m,lo.sub(d),lo.add(size).add(d));
+        boolean reflected=m.x().cross(m.y()).dot(m.z())<0;
+        for(int face=0;face<6;face++)
+            out.add(new Quad(points,face,UV.box(u,v,size.x,size.y,size.z,face),mat,label,reflected));
+    }
+    static Material material(Assets assets,JsonObject o) throws IOException {
+        JsonObject set=settings(o);
+        if(!set.has("texture")) return paint(o);
+        Skin skin=assets.skin(str(set,"texture",""));
+        require(skin.w==64 && (skin.h==64 || skin.h==32),"Expected a 64x64 or 64x32 player skin");
+        return new Material(skin,null,64,skin.h,1,skin.sheer());
     }
     static void draw(Assets assets,List<Quad> out,Map<String,Mat> p,JsonObject o) throws IOException {
-        Material mat=paint(o);
-        Quad.box(out,p.get("head"),new V(-4,0,-4),new V(8,8,8),mat,0,0,"player head");
-        Quad.box(out,p.get("body"),new V(-4,0,-2),new V(8,12,4),mat,16,16,"player jacket");
-        for(String side:List.of("_r","_l")) {
-            V size=new V(4,12,4);
-            Quad.box(out,p.get("arm"+side),new V(-2,-10,-2),size,mat,40,16,"player arm"+side);
-            Quad.box(out,p.get("leg"+side),new V(-2,-12,-2),size,mat,0,16,"player leg"+side);
-            String item=str(o,side.equals("_r")?"item":"offhand","");
-            if(item.isBlank() || item.equals("none")) continue;
-            Mat hand=p.get("hand"+side);
-            if(item.equals("shield") || item.equals("minecraft:shield")) {
-                if(str(o,"use","").equals("block")) hand=rotate(hand,V.ZERO,68,0,0);
-                Quad.box(out,hand,new V(-5,-5,-2),new V(10,14,1),new Material(new Skin(0xff896346)),0,0,"shield");
-                Quad.box(out,hand,new V(-1,-5,-2.2),new V(2,14,.2),new Material(new Skin(0xff999591)),0,0,"shield band");
-            } else {
-                boolean tool=item.matches(".*(sword|axe|shovel|hoe|stick|trident)");
-                String use=str(o,"use","");
-                Mat grip=rotate(hand,new V(0,0,tool?-3:-1),use.equals("bow")?90:0,side.equals("_r")?60:-60,tool?-45:0);
-                Props.item(assets,out,item,grip.then(Mat.scale(tool?.78:.53)));
+        int first=out.size();
+        Material mat=material(assets,o);
+        boolean modern=mat.skin().h==64,hat=settings(o).has("texture");
+        V head=new V(-4,0,-4),body=new V(-4,-12,-2);
+        box(out,p.get("head"),head,V.ONE.mul(8),mat,0,0,0,"player head");
+        box(out,p.get("body"),body,new V(8,12,4),mat,16,16,0,"player body");
+        if(hat) box(out,p.get("head"),head,V.ONE.mul(8),mat,32,0,.5,"player hat");
+        if(modern) box(out,p.get("body"),body,new V(8,12,4),mat,16,32,.25,"player jacket");
+        int width=slim(o)?3:4;
+        for(int sign:new int[]{1,-1}) {
+            boolean left=sign==-1,custom=left && modern;
+            String side=left?"_l":"_r";
+            Mat arm=p.get("arm"+side),leg=p.get("leg"+side);
+            V a=new V(left?-1:1-width,-10,-2),l=new V(-2,-12,-2);
+            V sleeve=new V(width,12,4),pants=new V(4,12,4);
+            if(left && !modern) {
+                Mat mirror=HeldItem.scale(new V(-1,1,1));
+                arm=arm.then(mirror);
+                leg=leg.then(mirror);
+                a=new V(1-width,-10,-2);
             }
+            box(out,arm,a,sleeve,mat,custom?32:40,custom?48:16,0,"player arm"+side);
+            box(out,leg,l,pants,mat,custom?16:0,custom?48:16,0,"player leg"+side);
+            if(modern) {
+                box(out,arm,a,sleeve,mat,left?48:40,left?48:32,.25,"player sleeve"+side);
+                box(out,leg,l,pants,mat,0,left?48:32,.25,"player pants"+side);
+            }
+        }
+        if(flag(o,"_hurt")) for(int i=first;i<out.size();i++) out.get(i).hurt=true;
+        String use=PlayerPose.action(o);
+        int active=PlayerPose.activeHand(o,use);
+        for(int sign:new int[]{1,-1}) {
+            String item=PlayerPose.item(o,sign);
+            if(item.isBlank()) continue;
+            String mode=sign==active?use:"none";
+            boolean eye=mode.equals("spyglass") && num(o,"_swing",0)<1e-5;
+            Mat grip=eye?HeldItem.eye(p.get("eyes"),sign):p.get(sign==1?"grip_r":"grip_l");
+            new HeldItem(assets,item,sign,mode,num(o,"_useTicks",0),eye).draw(out,grip);
         }
     }
 }

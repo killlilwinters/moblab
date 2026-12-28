@@ -271,6 +271,24 @@ public final class Suite {
         } finally { server.stop(0); Moblab.workers.shutdown(); }
     }
 
+    // Expected values are computed by hand from the shape of a remote player: 15/16 scale, a two-pixel sneak offset, 0.5 rad of lean.
+    static void posture() {
+        var bones=Player.pose(Mat.I,options("player",true,"crouch",true));
+        vector(bones.get("head").t(),0,16.5775,0);
+        vector(bones.get("body").t(),0,17.515,0);
+        vector(bones.get("body").point(new V(0,-12,0)),0,17.515-11.25*cos(.5),11.25*sin(.5));
+        for(int s:new int[]{1,-1}) {
+            String side=s==1?"_r":"_l";
+            vector(bones.get("arm"+side).t(),-s*4.6875,15.64,0);
+            vector(bones.get("leg"+side).t(),-s*1.78125,9.265,3.75);
+            vector(bones.get("leg"+side).point(new V(0,-12,0)),-s*(1.78125+11.25*sin(.005)),9.265-11.25*cos(.005),3.75);
+            // Shoulder + Rz(-s*0.1) Rx(18 degrees) (-s,-10,-2), all scaled by 15/16.
+            vector(Player.pose(Mat.I,options("player",true,s==1?"item":"offhand","lanterns:prop")).get("hand"+side).t(),-s*6.452602439,12.438494867,-4.68026529);
+        }
+        var raised=options("player",true,"arms",options("right",0),"keys",List.of(options("t",1,"crouch",true,"arms",options("right",-90))));
+        expect(!flag(Scene.pose(raised,.999),"crouch") && flag(Scene.pose(raised,1),"crouch"),"Sneaking switches at its key");
+        vector(PlayerPose.override(Scene.pose(raised,.25),"right",V.ZERO),-14.0625,0,0);
+    }
     static void actors() throws Exception {
         var hero=options("player",true,"skin","gold","keys",List.of(
             options("t",.5,"at",new double[]{1,0,0},"hurt",true,"swing",true),
@@ -283,8 +301,8 @@ public final class Suite {
         var player=live.actor(1);
         var o=player.state();
         double step=cos(num(o,"stride",0)*.6662)*num(o,"walk",0);
-        near(player.bones().get("leg_r").y().z,-.9*sin(1.4*step));
-        near(player.bones().get("arm_r").y().z,.9*sin(step));
+        near(player.bones().get("leg_r").y().z,-.9375*sin(1.4*step)*cos(.005));
+        near(player.bones().get("arm_r").y().z,.9375*sin(step-.05*sin(5*.067)));                      // idle sway after five ticks
         near(live.actor(0).world().t().sub(player.bones().get("hand_r").t()).length(),0);
         var drop=scene.new Frame(.6);
         near(drop.actor(0).world().t().sub(drop.actor(1).bones().get("hand_r").t()).length(),0);
@@ -301,11 +319,12 @@ public final class Suite {
         near(num(scene.state(hero,.65),"_swing",0),.5);
         expect(!scene.state(hero,.8).has("_swing"),"Single six-tick swing");
         expect(later.actor(1).bones().get("head").t().y<20,"Crouch lowers head");
-        near(scene.new Frame(2.9).actor(1).world().y().x,1);
+        near(scene.new Frame(2.9).actor(1).bones().get("root").y().unit().x,1);
         expect(scene.new Frame(3).actor(1)==null,"Gone after the death animation");
-        for(String use:List.of("block","bow","eat","spyglass"))
-            expect(Player.pose(Mat.I,options("use",use)).get("hand_r").t().z<-6,"Raise hand for "+use);
-        near(Player.pose(Mat.I,options("lie",true)).get("head").t().y,3.6);
+        double idle=Player.pose(Mat.I,options("item","lanterns:prop")).get("hand_r").t().y;
+        for(String use:List.of("block","bow","spyglass","horn","trident"))
+            expect(Player.pose(Mat.I,options("item","lanterns:prop","use",use)).get("hand_r").t().y>idle+2,"Raise hand for "+use);
+        near(Player.pose(Mat.I,options("lie",true)).get("head").t().y,0);
         expect(Player.paint(options("skin","purple"))!=Player.paint(options("skin","blue")),"Distinct coats");
 
         var mob=options("mob","puff","animation","idle","keys",List.of(options("t",.5,"animation","listen","hurt",true),
@@ -570,6 +589,7 @@ public final class Suite {
         models();
         navigation();
         movement();
+        posture();
         actors();
         fades();
         effects();

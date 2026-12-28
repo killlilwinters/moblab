@@ -137,7 +137,7 @@ Both `walk_to` and ordinary position keys drive stride. At 20 Hz, horizontal dis
 
 [Counterattack](examples/counter.json) shows a player walking up, getting knocked down, recovering and striking back. Try `film scene=examples/counter.json format=gif framing=actors yaw=-16 pitch=12`.
 
-- `"player":true` uses an original painted figure. Its limbs swing with the actor's measured stride. Key `lookYaw`, `lookPitch` in degrees, `crouch` and `lie` as booleans, `item` and `offhand` as item names, or `use` as `block`, `eat`, `bow`, `spyglass` or `none`. A `"swing":true` key starts one six-tick strike. Use `null` to clear a hand. Set `skin` to a jacket color like `"teal"` or `"a34e46"`, or an object with optional `face`, `hair`, `jacket`, `scarf`, `trousers` and `boots` colors.
+- `"player":true` uses an original painted figure with the proportions, stride and poses of a real player. Key `lookYaw` and `lookPitch` in degrees, items, uses and poses as described under [Players](#players). Set `skin` to a jacket color like `"teal"` or `"a34e46"`, or an object with optional `face`, `hair`, `jacket`, `scarf`, `trousers` and `boots` colors.
 - Key `"hurt":true` for ten ticks of red tint. `"dies":true` tips the actor over and removes it after 20 ticks. A key with `"throw":{"velocity":[-0.3,0.36,0],"gravity":0.08,"drag":0.91}` launches it in world blocks per tick. Gravity and horizontal drag are optional. Vertical drag is 0.98. Actors land on solid block tops or the zero plane and slide with friction 0.546. The next explicit `at` eases into control. This is floor physics only. Walls still produce overlap reports.
 - To carry an item, put `"held_by":{"actor":0,"bone":"hand_r","offset":[0,0,-0.1]}` on its key. The next key without `held_by` releases it at the anchor or the new `at`. Actor indices start at zero. Offsets use local blocks. Omit `bone` for the actor origin. Mob anchors use bone pivots. Player anchors include `root`, `body`, `head`, and `arm_r`, `hand_r`, `leg_r` with matching left-side names.
 - Add a top-level `strips` array for ropes, rays or rails. Each endpoint is a block position or an anchor like the one above. Width and downward sag use blocks. Colors are RRGGBB or RRGGBBAA. Use a texture ID such as `minecraft:block/oak_planks` or `lanterns:entity/sprig`. Set `flat` for a horizontal strip. The default faces the camera. Use `start`, `end` and timed keys for endpoints, width, color and sag.
@@ -146,6 +146,34 @@ Both `walk_to` and ordinary position keys drive stride. At 20 Hz, horizontal dis
 {"strips":[{"from":{"actor":0,"bone":"hand_r"},"to":[2,1,0],"width":0.05,"color":"c59b68ff","sag":0.3,
   "keys":[{"t":1,"to":[3,1,0],"sag":0.1},{"t":2,"width":0,"color":"c59b6800"}]}]}
 ```
+
+#### Players
+
+This scene moves from an ordinary grip into a crouching block and then raises both arms.
+
+```json
+{
+  "duration": 3,
+  "actors": [{
+    "player": true, "at": [0, 0, 0],
+    "item": "iron_sword", "offhand": "shield",
+    "keys": [
+      {"t": 0.5, "crouch": true, "use": "block"},
+      {"t": 1.2, "crouch": false, "use": "none", "item": null, "offhand": null},
+      {"t": 2, "arms": {"right": -90, "left": [-120, 10, -15]}},
+      {"t": 2.5, "arms": {"right": -90, "left": [-120, 10, -15]}},
+      {"t": 3, "arms": null}
+    ]
+  }]
+}
+```
+
+- Put an item ID in `item` for the right hand or `offhand` for the left. Bare IDs mean Minecraft and need your game jar, except for a plain stand-in shield. Use a namespace for the project's own items, such as `lanterns:lamp`. Clear a hand with `null` or `"none"`. Item definitions pick the model, its parents supply missing display settings, and shields, banners, tridents and other special items use separate meshes.
+- Set `use` to `block`, `bow`, `charge` (crossbow), `charged` (arrow), `rocket`, `trident`, `spear`, `spyglass`, `horn`, `brush`, `eat`, `drink`, `cast` (fishing rod) or `none`. The matching hand is found automatically. Set `useHand` to `left` or `right` for an ambiguous pair. A new use key starts the clock. Set `useTicks` to freeze one stage, then clear it with `null`. A bow's look changes at ticks 13 and 18, and an ordinary crossbow charges in 25 ticks. Eating and drinking keep the regular third-person grip.
+- `arms` overrides the final arm angles, including during a swing. Each side accepts a pitch or `[pitch, yaw, roll]` in degrees. Zero hangs down, -90 reaches forward and -180 reaches overhead. Positive roll lifts the right arm outward, negative roll lifts the left. Omitted arms keep their previous settings, and a null side returns to its automatic pose. Keys ease over the interval from the previous scene key. Repeat a value to hold it.
+- `"swing":true` starts one six-tick strike, optionally with `"swingHand":"left"`. Other poses are `sit` (or `ride`), `swim`, `fallFlying` and `lie` (face up, with the actor origin at the feet). Supply the height of the mount or bed in `at`.
+- `crouch` switches at the key. The legs move back four model pixels and the figure sinks by two, so a solid floor covers part of each boot. For a sneak, walk at about 1.3 blocks/s.
+- To wear a skin from the game jar or the project, use its texture ID, as in `"skin":{"texture":"minecraft:entity/player/slim/alex"}`. A 64x64 skin includes its outer layers, a 64x32 skin mirrors the right limbs. A `/slim/` directory selects three-pixel arms. Set `slim` in the object to override that.
 
 #### Clip timing
 

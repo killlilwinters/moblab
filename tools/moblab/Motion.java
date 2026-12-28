@@ -96,9 +96,25 @@ final class Motion {
         double angle=snap>k/20.?(t<snap?yaw[k]:yaw[k+1]):yaw[k]+f*(yaw[k+1]-yaw[k]);
         state.addProperty("yaw",angle);
         state.addProperty("_life",t);
+        if(rig==null && flag(state,"fallFlying")) {
+            V delta=point((k+1)/20.).sub(point(k/20.));
+            state.addProperty("_velocity2",delta.dot(delta));
+            double distance=hypot(delta.x,delta.z);
+            if(distance*distance>1e-5) {
+                double look=toRadians(angle+num(state,"lookYaw",0));
+                double x=-sin(look),z=-cos(look);
+                double dot=(delta.x*x+delta.z*z)/distance;
+                double turn=signum(delta.x*z-delta.z*x)*acos(min(1,abs(dot)));
+                state.addProperty("_flightTurn",toDegrees(turn));
+            }
+        }
         if(!state.has("walk")) {
+            // Routed speeds already describe the actual slower sneaking motion.
             state.addProperty("walk",speed[k]+f*(speed[k+1]-speed[k]));
             if(!state.has("stride")) state.addProperty("stride",(pos[k]+f*(pos[k+1]-pos[k]))*(flag(state,"baby")?3:1));
+        } else if(rig==null && flag(state,"crouch")) {
+            state.addProperty("walk",.3*num(state,"walk",0));
+            state.addProperty("stride",.3*num(state,"stride",0));
         }
         if(rig==null || !state.has("while_moving")) return;
         Clip clip=rig.clip(str(state,"while_moving",""));
