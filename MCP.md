@@ -55,7 +55,7 @@ Optional `mob` and `variant`. Without a mob, list names, bone counts, and animat
 
 ### picture
 
-Required `mob`, plus Pose and Camera. Use a comma-separated string of creatures to line them up at a common scale. Size is 64–1280 px, default 640. The player is a 1.8-block reference and needs local game assets.
+Required `mob`, plus Pose and Camera. Use a comma-separated string of creatures to line them up at a common scale. Size is 64–1280 px, default 640. The 1.8-block player reference works offline.
 
 ```json
 {"name":"picture","arguments":{"root":"ROOT","mob":"sprig,puff","view":"front","grid":true,"size":640}}
@@ -123,7 +123,7 @@ The [detour](examples/detour.json) and [sealed goal](examples/sealed.json) files
 }
 ```
 
-- Actors can use `mob`, `item`, or `player: true`. Use `name` to distinguish repeated mobs. Set `start`, `end`, `offset`, `hidden`, pose options, position `at`, and rotations `yaw`, `pitch`, `roll`. `keys` use absolute seconds `t`. Position and numeric controls interpolate. A changed animation starts at the key.
+- Actors can use `mob`, `item`, or `player: true`. Use `name` to distinguish repeated mobs. Set `start`, `end`, `offset`, `hidden`, pose options, position `at`, and rotations `yaw`, `pitch`, `roll`. `keys` use absolute seconds `t`. Position and numeric controls interpolate. A clip change starts its [transition](#clip-timing) at the key.
 - `walk_to` searches a block grid with one-block steps, a flat floor at zero, default speed 1.2 blocks/s, and patience 10 s. Walks delay later keys until they finish. `then` starts only on arrival. `otherwise` defaults to idle. Water requires `swims: true`. Override collision `width` and `height` on an actor if its registered size is unavailable. Block collision defaults to a solid unit cube. Override `solid` or `height` for decorative models. Swept collisions with solids include actor, block and time, even between sampled frames.
 - Up to 12 actors and 64 particles are supported. The search is bounded to 4096 cells. Paths avoid solid blocks, without coordinating actors with each other. Use explicit keys to stage interactions.
 
@@ -132,6 +132,26 @@ Set `framing=actors` to fit all visible actors across the sampled times, ignorin
 Routes take clear diagonal shortcuts using the actor's entire collision box. They ease at departure and arrival, steer into corners and turn toward the final yaw. Use `"snap":true` on a yaw key to turn instantly. The animation on a `walk_to` key stays underneath the gait, defaulting to `misc.idle` or rest.
 
 Both `walk_to` and ordinary position keys drive stride. At 20 Hz, horizontal distance times four sets a target capped at one. Speed moves 40% toward that target each tick and accumulates into walk position. Babies use triple position. Set `walk` explicitly to override speed, or `"gait":false` to disable procedural motion. For rolling parts, add `"while_moving":"move.roll","distance_per_loop":1.57` to an actor or key. Distance is measured in blocks from that key, and the clip holds its phase at rest. By default one loop covers the actor's speed times the clip length. Use `"while_moving":null` to clear the layer.
+
+#### Actors and effects
+
+[Counterattack](examples/counter.json) shows a player walking up, getting knocked down, recovering and striking back. Try `film scene=examples/counter.json format=gif framing=actors yaw=-16 pitch=12`.
+
+- `"player":true` uses an original painted figure. Its limbs swing with the actor's measured stride. Key `lookYaw`, `lookPitch` in degrees, `crouch` and `lie` as booleans, `item` and `offhand` as item names, or `use` as `block`, `eat`, `bow`, `spyglass` or `none`. A `"swing":true` key starts one six-tick strike. Use `null` to clear a hand. Set `skin` to a jacket color like `"teal"` or `"a34e46"`, or an object with optional `face`, `hair`, `jacket`, `scarf`, `trousers` and `boots` colors.
+- Key `"hurt":true` for ten ticks of red tint. `"dies":true` tips the actor over and removes it after 20 ticks. A key with `"throw":{"velocity":[-0.3,0.36,0],"gravity":0.08,"drag":0.91}` launches it in world blocks per tick. Gravity and horizontal drag are optional. Vertical drag is 0.98. Actors land on solid block tops or the zero plane and slide with friction 0.546. The next explicit `at` eases into control. This is floor physics only. Walls still produce overlap reports.
+- To carry an item, put `"held_by":{"actor":0,"bone":"hand_r","offset":[0,0,-0.1]}` on its key. The next key without `held_by` releases it at the anchor or the new `at`. Actor indices start at zero. Offsets use local blocks. Omit `bone` for the actor origin. Mob anchors use bone pivots. Player anchors include `root`, `body`, `head`, and `arm_r`, `hand_r`, `leg_r` with matching left-side names.
+- Add a top-level `strips` array for ropes, rays or rails. Each endpoint is a block position or an anchor like the one above. Width and downward sag use blocks. Colors are RRGGBB or RRGGBBAA. Use a texture ID such as `minecraft:block/oak_planks` or `lanterns:entity/sprig`. Set `flat` for a horizontal strip. The default faces the camera. Use `start`, `end` and timed keys for endpoints, width, color and sag.
+
+```json
+{"strips":[{"from":{"actor":0,"bone":"hand_r"},"to":[2,1,0],"width":0.05,"color":"c59b68ff","sag":0.3,
+  "keys":[{"t":1,"to":[3,1,0],"sag":0.1},{"t":2,"width":0,"color":"c59b6800"}]}]}
+```
+
+#### Clip timing
+
+Set `"blend_mode":"geckolib"` (default) or `"blend_mode":"crossfade"` and `"blend":4` in `moblab.json`. Blend lengths are ticks, 20 per second. Actors and individual animation keys may override `blend`. Zero cuts immediately. The first pose, single pictures and mob-only films skip scene transitions.
+
+GeckoLib holds the incoming clip at time zero during the transition. A 0.3 s clip marker after a change at 1.0 s fires at 1.5 s with a four-tick blend. Crossfade starts the new clock immediately, so the marker fires at 1.3 s. The complete outgoing pose including gait is sampled just before the change. Smoothstep mixes it into the running pose along the shorter rotation arc. Parts grow at their new pose and shrink at their old pose. Scene and film answers give the actor index, clip change, transition length and playback start. Explicit scene sound times stay absolute.
 
 #### Gaits
 

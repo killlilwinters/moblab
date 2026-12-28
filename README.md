@@ -65,7 +65,7 @@ Supply `root` as an absolute checkout path. Without configuration, Moblab looks 
 
 The animation and glow mask are optional. For a different layout, put [moblab.json](moblab.json) at the checkout root. `assets` is a relative directory, `namespace` selects the mod, `hitboxes` maps each rig to width and height in blocks, and `materials` supplies original flat block colors. `registries` may list relative Java source files containing literal entity registrations with `.sized(width, height)`.
 
-For local game assets, set `MOBLAB_VANILLA` to your installed game jar **before starting the server**. The player, game items, block models, and vanilla texture comparison use that jar. Nothing is downloaded. You can also set `vanillaJar` relative to the launch checkout in its config. Moblab does not distribute Minecraft assets.
+The [counterattack scene](examples/counter.json) uses Moblab's own player, creature and block colors and works offline. For game items, vanilla block models and texture comparisons, set `MOBLAB_VANILLA` to your installed game jar **before starting the server**. You can also set `vanillaJar` relative to the launch checkout in its config. Moblab does not download or distribute Minecraft assets.
 
 Use `serve` to start the shared HTTP endpoint, or `stdio` for an on-demand bridge. See [MCP.md](MCP.md) for all nine tools and [AGENTS.md](AGENTS.md) for build and test instructions.
 
