@@ -204,7 +204,7 @@ public final class Moblab {
     static HttpServer start(int requestedPort) throws IOException {
         ImageIO.setUseCache(false);
         System.setProperty("sun.net.httpserver.maxReqTime","15");
-        System.setProperty("sun.net.httpserver.maxRspTime","180");
+        System.setProperty("sun.net.httpserver.maxRspTime",System.getProperty("moblab.answerSeconds","180"));
         HttpServer server=HttpServer.create(new InetSocketAddress("127.0.0.1",requestedPort),32);
         port=server.getAddress().getPort();
         workers.allowCoreThreadTimeOut(true);
