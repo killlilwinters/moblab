@@ -33,7 +33,7 @@ class Preview {
         require(duration>0 && duration<=3600,"Invalid duration");
     }
     List<Quad> geometry(double seconds,Camera cam) throws IOException {
-        if(scene!=null) return scene.geometry(seconds);
+        if(scene!=null) return scene.geometry(seconds,false,cam);
         List<Quad> result=new ArrayList<>();
         double edge=Double.NEGATIVE_INFINITY;
         for(Rig rig:rigs) {
@@ -55,7 +55,7 @@ class Preview {
     }
     void fit(Camera cam,double seconds) throws IOException {
         if(scene!=null && str(o,"framing","all").equals("actors"))
-            cam.fit(scene.geometry(seconds,true));
+            cam.fit(scene.geometry(seconds,true,cam));
         else cam.fit(geometry(seconds,cam));
     }
     Raster render(double seconds,Camera cam,double span,int width,int height) throws IOException {

@@ -24,9 +24,9 @@ final class Assets {
     final Map<String,byte[]> snapshot = new HashMap<>();
     final Set<Path> checked=new HashSet<>();
 
-    static <T> Map<String,T> cache(int limit) {
+    static <K,T> Map<K,T> cache(int limit) {
         return Collections.synchronizedMap(new LinkedHashMap<>(16, .75f, true) {
-            protected boolean removeEldestEntry(Map.Entry<String,T> e) { return size() > limit; }
+            protected boolean removeEldestEntry(Map.Entry<K,T> e) { return size() > limit; }
         });
     }
 

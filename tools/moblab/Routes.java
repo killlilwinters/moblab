@@ -132,11 +132,12 @@ final class Routes {
         src.entrySet().forEach(e->{if(!e.getKey().equals("t")) dest.add(e.getKey(),e.getValue());});
     }
     void prepare(JsonObject actor,Rig rig,double duration) throws IOException {
-        if(rig==null && !flag(actor,"player")) return;
-        String mob=rig==null?"player":rig.name,who=str(actor,"name",mob);
+        boolean item=rig==null && !flag(actor,"player");
+        if(item && arr(actor,"keys").stream().noneMatch(e->e.getAsJsonObject().has("throw"))) return;
+        String mob=item?"item":rig==null?"player":rig.name,who=str(actor,"name",mob);
         if(!sizes.containsKey(mob)) sizes.put(mob,Check.dimensions(assets,mob));
         V registered=sizes.get(mob);
-        if(registered==null) registered=new V(.6,1.8,.6);
+        if(registered==null) registered=item?new V(.25,.25,.25):new V(.6,1.8,.6);
         double width=num(actor,"width",registered.x),height=num(actor,"height",registered.y);
         double scale=num(actor,"scale",1)*(flag(actor,"baby")?.5:1)*(rig==null?1:rig.attributeScale());
         V box=new V(width,height,width).mul(scale);
@@ -145,13 +146,27 @@ final class Routes {
         V at=V.read(actor.get("at"));
         double clock=num(actor,"start",0);
         require(source.size()<=256,"Too many scene keys");
-        int walks=0;
+        int walks=0,throwsCount=0;
+        Flight flight=null;
         for(JsonElement entry:source) {
             JsonObject k=entry.getAsJsonObject();
             double begin=max(clock,num(k,"t",clock));
+            boolean takeover=flight!=null && k.has("at");
+            if(flight!=null) {
+                at=flight.append(keys,takeover?Math.max(clock,begin-.2):begin);
+                if(takeover || k.has("walk_to")) flight=null;
+            }
             if(k.has("at")) at=V.read(k.get("at"));
             JsonObject start=key(begin,at);
             merge(start,k);
+            if(takeover) {
+                start.addProperty("_easeIn",true);
+                start.addProperty("_easeOut",true);
+            }
+            if(k.has("throw")) {
+                require(!k.has("walk_to") && ++throwsCount<=12,"Use separate walk and throw keys, at most 12 throws");
+                flight=new Flight(blocks,at,box.x,begin,obj(k,"throw"));
+            }
             keys.add(start);
             clock=begin;
             if(!k.has("walk_to")) continue;
@@ -197,6 +212,7 @@ final class Routes {
                 arrived?fmt("arrived after %.2f s",clock-begin):fmt("gave up after %.2f s before %s",clock-begin,xyz(goal));
             events.add(who+" "+result);
         }
+        if(flight!=null) flight.append(keys,Double.POSITIVE_INFINITY);
         actor.add("keys",keys);
         collisions(actor,who,box,duration);
     }

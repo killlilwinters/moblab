@@ -75,13 +75,17 @@ final class Sounds {
                     JsonObject key=k.getAsJsonObject();
                     double t=num(key,"t",0);
                     if(t>begin && t<end && (key.has("animation") || key.has("hidden") || key.has("offset"))) cuts.add(t);
+                    if(flag(key,"dies") && t+1>begin && t+1<end) cuts.add(t+1);
                 }
+                double gone=num(actor,"start",0)+1;
+                if(flag(actor,"dies") && gone>begin && gone<end) cuts.add(gone);
                 cuts.add(end);
                 for(double until:cuts) {
                     JsonObject state=Scene.pose(actor,begin);
                     if(state!=null && !flag(state,"hidden")) {
                         Rig r=p.scene.rigs.get(str(state,"mob","")+":"+str(state,"variant",""));
-                        layers(r,state,begin-p.time,until-p.time,num(state,"local",0),f.duration);
+                        double start=begin+num(state,"_delay",0);
+                        if(start<until) layers(r,state,start-p.time,until-p.time,num(state,"local",0),f.duration);
                     }
                     begin=until;
                 }

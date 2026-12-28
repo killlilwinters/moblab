@@ -153,19 +153,41 @@ final class Rig {
     double attributeScale() { return name.equals("goblin_foreman")?1.5:1; }
     double scale(JsonObject o) { return attributeScale()*num(o,"scale",1)*(name.equals("runaway_parcel")?.8:1)*(flag(o,"baby")?.55:1); }
 
-    Map<String,Mat> matrices(JsonObject o,double time,Mat world) {
+    Map<String,Pose> sample(JsonObject o,String mix,double time) {
         Map<String,Pose> poses=new HashMap<>();
         bones.keySet().forEach(n->poses.put(n,new Pose()));
-        String mix=animation(o);
-        double walk=num(o,"walk",0);
         for(String token:mix.split("\\+")) {
             String[] spec=token.split("@");
             double weight=spec.length>1?Double.parseDouble(spec[1]):1;
             if(spec[0].equals("walk") && (!clips.containsKey("move.walk") || gait!=null)) {
-                if(!o.has("_life")) walk=weight;
+                continue;
             } else if(!spec[0].equals("rest")) {
                 Clip c=clip(spec[0]);
                 if(!c.name().equals(str(o,"_moving",""))) c.apply(poses,time,weight,!flag(o,"replace"));
+            }
+        }
+        return poses;
+    }
+    Map<String,Pose> poses(JsonObject o,double time) {
+        String mix=animation(o);
+        double walk=num(o,"walk",0);
+        if(!o.has("_life") && (!clips.containsKey("move.walk") || gait!=null)) {
+            for(String token:mix.split("\\+")) {
+                String[] spec=token.split("@");
+                if(spec[0].equals("walk")) walk=spec.length>1?Double.parseDouble(spec[1]):1;
+            }
+        }
+        Map<String,Pose> poses=sample(o,mix,time);
+        if(o.has("_from")) {
+            String prior=str(o,"_from","");
+            if(prior.isEmpty()) prior=animation(new JsonObject());
+            Map<String,Pose> old=sample(o,prior,num(o,"_priorTime",0));
+            double f=num(o,"_mix",1);
+            for(var entry:poses.entrySet()) {
+                Pose a=old.get(entry.getKey()),b=entry.getValue();
+                b.r=new V(Motion.wrap(a.r.x),Motion.wrap(a.r.y),Motion.wrap(a.r.z)).mix(b.r,f);
+                b.t=a.t.mix(b.t,f);
+                b.s=a.s.mix(b.s,f);
             }
         }
         if(o.has("_moving")) clip(str(o,"_moving","")).apply(poses,num(o,"_phase",0),1,true);
@@ -174,6 +196,12 @@ final class Rig {
             if(gait!=null && (!o.has("gait") || flag(o,"gait")) && gait.enabled(this,mix))
                 gait.apply(poses,o,time,walk);
         }
+        return poses;
+    }
+    Map<String,Mat> matrices(JsonObject o,double time,Mat world) {
+        return matrices(o,poses(o,time),world);
+    }
+    Map<String,Mat> matrices(JsonObject o,Map<String,Pose> poses,Mat world) {
         Map<String,Mat> result=new LinkedHashMap<>();
         Mat base=world.then(Mat.scale(scale(o))).move(new V(0,.16,0));
         for(Bone b:bones.values()) {
@@ -250,7 +278,9 @@ final class Rig {
         }
     }
     void draw(Assets assets,List<Quad> out,JsonObject o,double time,Mat world) throws IOException {
-        Map<String,Mat> transforms=matrices(o,time,world);
+        draw(assets,out,o,matrices(o,time,world));
+    }
+    void draw(Assets assets,List<Quad> out,JsonObject o,Map<String,Mat> transforms) throws IOException {
         boolean translucent=o.has("translucent")?flag(o,"translucent"):skin.sheer();
         Material mat=new Material(skin,glow,width,height,flag(o,"phased")?(name.equals("frost_wraith")?70:80)/255.:1,translucent);
         for(Cube c:cubes) {

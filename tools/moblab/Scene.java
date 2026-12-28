@@ -8,12 +8,14 @@ final class Scene {
     final JsonObject data;
     final Assets assets;
     final Routes routes;
+    final Transitions transitions;
     final List<Quad> fixed=new ArrayList<>();
     final Map<String,Rig> rigs=new HashMap<>();
     final Map<JsonObject,Motion> motion=new IdentityHashMap<>();
     Scene(Assets assets,JsonElement value,JsonObject options) throws IOException {
         this.assets=assets;
         routes=new Routes(assets);
+        transitions=new Transitions(assets.config);
         if(value.isJsonObject()) data=value.getAsJsonObject();
         else {
             String path=value.getAsString();
@@ -26,6 +28,7 @@ final class Scene {
             }
         }
         require(arr(data,"actors").size()<=12 && arr(data,"particles").size()<=64,"At most 12 actors and 64 particles");
+        require(arr(data,"strips").size()<=96,"At most 96 strips");
         Blocks blocks=new Blocks(assets);
         for(JsonElement element:arr(data,"blocks")) {
             JsonObject b=element.getAsJsonObject();
@@ -38,6 +41,8 @@ final class Scene {
                 routes.add(name,at,b);
             }
         }
+        double end=num(options,"time",0)+num(options,"duration",num(data,"duration",2));
+        int index=0;
         for(JsonElement element:arr(data,"actors")) {
             JsonObject actor=element.getAsJsonObject();
             Rig rig=null;
@@ -45,17 +50,49 @@ final class Scene {
                 String name=str(actor,"mob",""),variant=str(actor,"variant","");
                 rig=assets.rig(name,variant);
                 rigs.put(name+":"+variant,rig);
+                if(!actor.has("animation")) actor.addProperty("animation",rig.animation(actor));
             }
-            routes.prepare(actor,rig,num(options,"time",0)+num(options,"duration",num(data,"duration",2)));
-            if(rig!=null || flag(actor,"player")) motion.put(actor,new Motion(actor,rig));
+            if(rig!=null || flag(actor,"player")) {
+                routes.prepare(actor,rig,end);
+                if(rig!=null) transitions.prepare(actor,rig,index);
+                motion.put(actor,new Motion(actor,rig));
+            }
+            index++;
         }
+        for(JsonElement element:arr(data,"actors")) {
+            JsonObject actor=element.getAsJsonObject();
+            if(motion.containsKey(actor)) continue;
+            JsonElement held=actor.get("held_by");
+            for(JsonElement entry:arr(actor,"keys")) {
+                JsonObject key=entry.getAsJsonObject();
+                if(held!=null && held.isJsonObject() && key.has("throw") && !key.has("at")) {
+                    Mat release=release(held.getAsJsonObject(),num(key,"t",0));
+                    if(release!=null) {
+                        V p=release.t().mul(1./16);
+                        key.addProperty("at",new double[]{p.x,p.y,p.z});
+                    }
+                }
+                held=key.get("held_by");
+            }
+            routes.prepare(actor,null,end);
+        }
+    }
+    Mat release(JsonObject binding,double time) {
+        JsonArray actors=arr(data,"actors");
+        int holder=count(binding,"actor",0,0,actors.size()-1);
+        require(motion.containsKey(actors.get(holder).getAsJsonObject()),"A carrier must be a mob or player");
+        Mat at=new Frame(time).anchor(binding);
+        return at==null && time>0?new Frame(Math.nextDown(time)).anchor(binding):at;
     }
     static JsonObject pose(JsonObject source,double time) {
         double prev=num(source,"start",0);
         if(time<prev || time>=num(source,"end",Double.MAX_VALUE)) return null;
         JsonObject state=new JsonObject();
         source.entrySet().forEach(e->{if(!e.getKey().equals("keys")) state.add(e.getKey(),e.getValue());});
-        double animationStart=prev;
+        double animationStart=prev,blend=0,priorTime=0;
+        String prior="";
+        double swing=flag(source,"swing")?prev:-10,hurt=flag(source,"hurt")?prev:-10;
+        double death=flag(source,"dies")?prev:Double.POSITIVE_INFINITY;
         for(JsonElement entry:arr(source,"keys")) {
             JsonObject key=entry.getAsJsonObject();
             double t=num(key,"t",0);
@@ -65,6 +102,10 @@ final class Scene {
                 if(key.has("at")) {
                     V p=V.read(state.get("at")).mix(V.read(key.get("at")),Motion.ease(key,f,t-prev));
                     state.add("at",Json.tree(new double[]{p.x,p.y,p.z}));
+                    if(state.has("_release")) {
+                        state.add("_destination",key.get("at"));
+                        state.addProperty("_fraction",f);
+                    }
                 }
                 for(String k:List.of("yaw","pitch","roll","scale","walk","lookYaw","lookPitch","thread","rear")) if(key.has(k)) {
                     double a=num(state,k,k.equals("scale")?1:0);
@@ -74,12 +115,39 @@ final class Scene {
                 }
                 break;
             }
-            if(key.has("animation")) animationStart=t;
+            if(key.has("animation")) {
+                prior=str(state,"animation","");
+                priorTime=Math.max(0,t-animationStart-blend)+num(state,"offset",0);
+                blend=num(key,"_lead",0);
+                animationStart=t;
+            }
+            if(flag(key,"swing")) swing=t;
+            if(flag(key,"hurt")) hurt=t;
+            if(flag(key,"dies")) death=t;
+            if(state.has("held_by") && (!key.has("held_by") || key.get("held_by").isJsonNull()) && !flag(key,"_physics")) {
+                if(!key.has("at")) {
+                    state.add("_release",state.get("held_by"));
+                    state.addProperty("_releaseTime",t);
+                }
+                state.remove("held_by");
+            }
+            if(key.has("at") || (key.has("held_by") && !key.get("held_by").isJsonNull())) state.remove("_release");
             key.entrySet().forEach(e->{if(e.getValue().isJsonNull()) state.remove(e.getKey()); else state.add(e.getKey(),e.getValue());});
             if(key.has("heading")) state.add("yaw",key.get("heading"));
             prev=t;
         }
-        state.addProperty("local",time-animationStart+num(state,"offset",0));
+        if(time>=death+1) return null;
+        if(time>=death) state.addProperty("_fall",Math.sqrt(Math.min(1,(time-death)*1.6)));
+        if(time<hurt+.5 || time>=death) state.addProperty("_hurt",true);
+        if(time<swing+.3) state.addProperty("_swing",(time-swing)/.3);
+        double elapsed=time-animationStart;
+        if(elapsed<blend) {
+            state.addProperty("_from",prior);
+            state.addProperty("_priorTime",priorTime);
+            state.addProperty("_mix",elapsed/blend);
+            state.addProperty("_delay",blend-elapsed);
+        }
+        state.addProperty("local",Math.max(0,elapsed-blend)+num(state,"offset",0));
         return state;
     }
     JsonObject state(JsonObject actor,double time) {
@@ -87,25 +155,82 @@ final class Scene {
         if(state!=null && motion.containsKey(actor)) motion.get(actor).sample(state,time);
         return state;
     }
-    List<Quad> geometry(double time) throws IOException {
-        return geometry(time,false);
+    record Actor(JsonObject state,Mat world,Rig rig,Map<String,Mat> bones) {
+        Mat anchor(JsonObject point) {
+            String name=str(point,"bone","");
+            Mat at=name.isEmpty()?world:bones.get(name);
+            if(!name.isEmpty() && rig!=null) {
+                require(rig.bones.containsKey(name),"Unknown bone "+name+" on "+rig.name);
+                if(at==null) return null;
+                at=at.move(rig.bones.get(name).pivot());
+            }
+            require(at!=null,"Unknown player or item anchor "+name);
+            return at.move(V.read(point.get("offset")).mul(16));
+        }
     }
-    List<Quad> geometry(double time,boolean actorsOnly) throws IOException {
-        List<Quad> out=actorsOnly?new ArrayList<>():new ArrayList<>(fixed);
-        for(JsonElement element:arr(data,"actors")) {
-            JsonObject o=state(element.getAsJsonObject(),time);
-            if(o==null || flag(o,"hidden") || (actorsOnly && num(o,"scale",1)<=.001)) continue;
+    final class Frame {
+        final double time;
+        final JsonArray actors=arr(data,"actors");
+        final Actor[] models=new Actor[actors.size()];
+        final boolean[] ready=new boolean[actors.size()];
+        Frame(double time) { this.time=time; }
+        Mat anchor(JsonObject point) {
+            require(point.has("actor"),"Missing actor index");
+            Actor holder=actor(count(point,"actor",0,0,models.length-1));
+            return holder==null?null:holder.anchor(point);
+        }
+        Actor actor(int i) {
+            if(ready[i]) return models[i];
+            ready[i]=true;
+            JsonObject o=state(actors.get(i).getAsJsonObject(),time);
+            if(o==null || flag(o,"hidden")) return null;
             V rot=new V(num(o,"pitch",0),num(o,"yaw",0),num(o,"roll",0));
-            Mat m=Mat.pose(V.ZERO,rot,V.read(o.get("at")).mul(16),V.ONE);
+            V at=V.read(o.get("at")).mul(16);
+            Mat parent=Mat.I;
+            if(!o.has("mob") && !flag(o,"player")) {
+                if(o.has("held_by")) {
+                    parent=anchor(obj(o,"held_by"));
+                    if(parent==null) return null;
+                    at=V.ZERO;
+                } else if(o.has("_release")) {
+                    Mat drop=release(obj(o,"_release"),num(o,"_releaseTime",time));
+                    if(drop!=null) at=drop.t().mix(V.read(o.get("_destination")).mul(16),num(o,"_fraction",0));
+                }
+            }
+            Mat m=parent.then(Mat.pose(V.ZERO,rot,at,V.ONE));
+            if(o.has("_fall")) {
+                double angle=90*num(o,"_fall",0);
+                m=Player.rotate(m,new V(0,4*Math.sin(Math.toRadians(angle)),0),0,0,angle);
+            }
+            Rig rig=null;
+            Map<String,Mat> bones=Map.of();
             if(o.has("mob")) {
-                Rig rig=rigs.get(str(o,"mob","")+":"+str(o,"variant",""));
+                rig=rigs.get(str(o,"mob","")+":"+str(o,"variant",""));
                 require(rig!=null,"Use a separate actor for each mob and variant");
-                rig.draw(assets,out,o,num(o,"local",0),m);
-            } else if(flag(o,"player")) Props.player(assets,out,m);
-            else Props.item(assets,out,str(o,"item",""),m.then(Mat.scale(num(o,"scale",.5))));
+                var poses=transitions.pose(Scene.this,actors.get(i).getAsJsonObject(),o,rig,time);
+                bones=rig.matrices(o,poses,m);
+            } else if(flag(o,"player")) bones=Player.pose(m,o);
+            return models[i]=new Actor(o,m,rig,bones);
+        }
+    }
+    List<Quad> geometry(double time,boolean actorsOnly,Camera camera) throws IOException {
+        List<Quad> out=actorsOnly?new ArrayList<>():new ArrayList<>(fixed);
+        Frame frame=new Frame(time);
+        for(int i=0;i<frame.models.length;i++) {
+            Actor actor=frame.actor(i);
+            if(actor==null) continue;
+            JsonObject o=actor.state;
+            if(actorsOnly && num(o,"scale",1)<=.001) continue;
+            int start=out.size();
+            if(actor.rig!=null) actor.rig.draw(assets,out,o,actor.bones);
+            else if(flag(o,"player")) Player.draw(assets,out,actor.bones,o);
+            else Props.item(assets,out,str(o,"item",""),actor.world.then(Mat.scale(num(o,"scale",.5))));
+            if(flag(o,"_hurt")) for(int n=start;n<out.size();n++) out.get(n).hurt=true;
             require(out.size()<=20000,"Too many scene faces");
         }
         if(actorsOnly) return out;
+        for(JsonElement strip:arr(data,"strips"))
+            Strip.draw(assets,strip.getAsJsonObject(),frame,camera,out);
         for(JsonElement element:arr(data,"particles")) {
             JsonObject o=pose(element.getAsJsonObject(),time);
             if(o==null) continue;

@@ -78,6 +78,8 @@ public final class Moblab {
                 Preview p=new Preview(assets,o,true);
                 image=p.sheet();
                 if(p.scene!=null && !p.scene.routes.events.isEmpty()) message+="\n"+p.scene.routes.report();
+                if(p.scene!=null && !p.scene.transitions.report.isEmpty())
+                    message+="\n"+String.join("\n",p.scene.transitions.report);
                 if(name.equals("film")) message+="\n"+new Film(p).write();
             }
             case "texture" -> {

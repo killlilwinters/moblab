@@ -113,6 +113,8 @@ final class Quad {
     final UV uv;
     final Material mat;
     final String label;
+    boolean hurt;
+    int tint=-1;
     Quad(V[] points,int side,UV uv,Material mat,String key) {
         int[] k=Cube.CORNERS[side];
         int i=(-uv.turns())&3;

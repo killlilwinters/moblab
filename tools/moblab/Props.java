@@ -6,15 +6,8 @@ import static moblab.Assets.*;
 
 final class Props {
     static void player(Assets assets,List<Quad> out,Mat world) throws IOException {
-        Material mat=new Material(assets.skin("entity/player/wide/steve"));
-        Mat m=world.then(Mat.scale(.9));
-        Quad.box(out,m,new V(-4,24,-4),new V(8,8,8),mat,0,0,"player head");
-        Quad.box(out,m,new V(-4,12,-2),new V(8,12,4),mat,16,16,"player torso");
-        V limb=new V(4,12,4);
-        Quad.box(out,m,new V(-8,12,-2),limb,mat,40,16,"player arm");
-        Quad.box(out,m,new V(4,12,-2),limb,mat,32,48,"player arm");
-        Quad.box(out,m,new V(-4,0,-2),limb,mat,0,16,"player leg");
-        Quad.box(out,m,new V(0,0,-2),limb,mat,16,48,"player leg");
+        JsonObject o=new JsonObject();
+        Player.draw(assets,out,Player.pose(world,o),o);
     }
     static void held(Assets assets,List<Quad> out,Rig rig,java.util.Map<String,Mat> poses,String item,String hand) throws IOException {
         require(poses.containsKey(hand),"No visible bone "+hand);

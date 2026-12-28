@@ -150,6 +150,8 @@ final class Raster {
                 if(emissive && (glow.pixels[index]>>>24)>0) {
                     col=glow.pixels[index]; gain=256;
                 }
+                if(q.tint!=-1) col=tint(col,q.tint);
+                if(q.hurt) col=over(0xffff0000,col,77);
                 col=lit(col,gain);
                 if(m.blend()) col=over(col,pixels[idx],(int)(alpha*m.alpha()));
                 pixels[idx]=col;
@@ -157,6 +159,10 @@ final class Raster {
                 if(idx==pick) hit=q.label+" texel "+px+","+py;
             }
         }
+    }
+    static int tint(int c,int tint) {
+        int r=(c>>16&255)*(tint>>16&255)/255,g=(c>>8&255)*(tint>>8&255)/255,b=(c&255)*(tint&255)/255;
+        return 0xff000000|r<<16|g<<8|b;
     }
     static int lit(int c,int light) {
         return 0xff000000|((((c&0xff00ff)*light+0x800080)>>>8)&0xff00ff)|((((c&0xff00)*light+0x8000)>>>8)&0xff00);

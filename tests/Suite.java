@@ -271,6 +271,175 @@ public final class Suite {
         } finally { server.stop(0); Moblab.workers.shutdown(); }
     }
 
+    static void actors() throws Exception {
+        var hero=options("player",true,"skin","gold","keys",List.of(
+            options("t",.5,"at",new double[]{1,0,0},"hurt",true,"swing",true),
+            options("t",1,"crouch",true,"lookYaw",25),options("t",2,"dies",true)));
+        var item=options("item","lanterns:prop","keys",List.of(
+            options("t",.1,"held_by",options("actor",1,"bone","hand_r")),options("t",.6),
+            options("t",2,"at",new double[]{0,0,0})));
+        var scene=new Scene(assets,options("actors",List.of(item,hero)),options());
+        var live=scene.new Frame(.25);
+        var player=live.actor(1);
+        var o=player.state();
+        double step=cos(num(o,"stride",0)*.6662)*num(o,"walk",0);
+        near(player.bones().get("leg_r").y().z,-.9*sin(1.4*step));
+        near(player.bones().get("arm_r").y().z,.9*sin(step));
+        near(live.actor(0).world().t().sub(player.bones().get("hand_r").t()).length(),0);
+        var drop=scene.new Frame(.6);
+        near(drop.actor(0).world().t().sub(drop.actor(1).bones().get("hand_r").t()).length(),0);
+        var later=scene.new Frame(1.3);
+        near(later.actor(0).world().t().length(),drop.actor(0).world().t().length()/2);
+        var tossed=options("item","lanterns:prop","held_by",options("actor",1,"bone","hand_r"),"keys",List.of(
+            options("t",.6,"throw",options("velocity",new double[]{.1,.2,0}))));
+        var toss=new Scene(assets,options("actors",List.of(tossed,hero.deepCopy())),options());
+        var before=toss.new Frame(.6);
+        var hand=before.actor(1).bones().get("hand_r").t();
+        near(before.actor(0).world().t().sub(hand).length(),0);
+        vector(toss.new Frame(.65).actor(0).world().t().sub(hand),1.6,3.2,0);
+        expect(!flag(o,"_hurt") && flag(drop.actor(1).state(),"_hurt") && !flag(later.actor(1).state(),"_hurt"),"Ten ticks of damage");
+        near(num(scene.state(hero,.65),"_swing",0),.5);
+        expect(!scene.state(hero,.8).has("_swing"),"Single six-tick swing");
+        expect(later.actor(1).bones().get("head").t().y<20,"Crouch lowers head");
+        near(scene.new Frame(2.9).actor(1).world().y().x,1);
+        expect(scene.new Frame(3).actor(1)==null,"Gone after the death animation");
+        for(String use:List.of("block","bow","eat","spyglass"))
+            expect(Player.pose(Mat.I,options("use",use)).get("hand_r").t().z<-6,"Raise hand for "+use);
+        near(Player.pose(Mat.I,options("lie",true)).get("head").t().y,3.6);
+        expect(Player.paint(options("skin","purple"))!=Player.paint(options("skin","blue")),"Distinct coats");
+
+        var mob=options("mob","puff","animation","idle","keys",List.of(options("t",.5,"animation","listen","hurt",true),
+            options("t",2,"animation","idle","blend",0)));
+        var clips=new Scene(assets,options("actors",List.of(mob)),options());
+        var mid=clips.new Frame(.6).actor(0);
+        near(num(mid.state(),"_mix",0),.5);
+        near(num(mid.state(),"local",1),0);
+        near(num(clips.state(mob,.8),"local",0),.1);
+        near(num(clips.state(mob,2.1),"local",0),.1);
+        near(mid.bones().get("head").z().x,sin(toRadians(4)));
+        expect(clips.geometry(.6,false,new Camera(options(),"front")).stream().allMatch(q->q.hurt),"Mob tint");
+        expect(clips.geometry(1,false,new Camera(options(),"front")).stream().noneMatch(q->q.hurt),"Mob tint expires");
+        var ball=options("item","lanterns:prop","held_by",options("actor",0,"bone","head","offset",new double[]{0,0,-.25}));
+        var attached=new Scene(assets,options("actors",List.of(mob,ball)),options()).new Frame(.6);
+        var head=attached.actor(0).bones().get("head");
+        var pivot=mid.rig().bones.get("head").pivot();
+        near(attached.actor(1).world().t().sub(head.point(pivot.add(new V(0,0,-4)))).length(),0);
+        var friends=options("actors",List.of(options("player",true,"at",new double[]{-1,0,0},"skin","red","use","eat"),
+            options("player",true,"at",new double[]{1,0,0},"lookYaw",-30,"crouch",true,"offhand","shield")));
+        snapshot("players",options("scene",friends,"yaw",18,"pitch",9));
+    }
+    static void fades() throws Exception {
+        var old=new Pose();
+        old.r=new V(170,0,0);
+        old.t=new V(8,0,0);
+        var target=new Pose();
+        target.r=new V(-170,0,0);
+        var from=Map.of("part",old);
+        var to=Map.of("part",target);
+        Transitions.mix(from,to,.5);
+        near(target.r.x,-180);
+        near(target.t.x,4);
+        target.s=V.ZERO;
+        target.r=V.ZERO;
+        Transitions.mix(from,to,.25);
+        near(target.r.x,170);
+        near(target.t.x,8);
+        near(target.s.x,.84375);
+        old.s=V.ONE.mul(.001);
+        target.s=V.ONE;
+        target.r=new V(62,0,0);
+        target.t=new V(4,3,6);
+        Transitions.mix(from,to,.5);
+        near(target.r.x,62);
+        near(target.t.x,4);
+        near(target.s.x,.5005);
+
+        Rig r=assets.rig("puff","");
+        var actor=options("mob","puff","animation","idle","keys",List.of(
+            options("t",.5,"animation","listen","gait",false,"at",new double[]{1,0,0}),
+            options("t",1.5,"animation","idle","blend",2),options("t",2,"animation","listen","blend",0)));
+        var timeline=options("actors",List.of(actor),"duration",2.5);
+        var clip=r.clip("listen");
+        clip.sounds().add("0.3",options("effect","test:ding"));
+        try {
+            for(String mode:List.of("geckolib","crossfade")) {
+                boolean immediate=mode.equals("crossfade");
+                assets.config.addProperty("blend_mode",mode);
+                var preview=new Preview(assets,options("scene",timeline.deepCopy()),true);
+                Scene scene=preview.scene;
+                var p=arr(scene.data,"actors").getFirst().getAsJsonObject();
+                near(num(scene.state(p,.6),"local",-1),immediate?.1:0);
+                near(num(scene.state(p,1.65),"local",-1),immediate?.15:.05);
+                near(num(scene.state(p,2.1),"local",-1),.1);
+                expect(scene.transitions.report.size()==3 && scene.transitions.report.getFirst().contains(
+                    immediate?"runs 0.500s":"runs 0.700s"),"Report actual clip clock");
+                var sounds=new Sounds(assets,null);
+                sounds.timeline(new Film(preview));
+                near(sounds.cues.getFirst().t(),immediate?.8:1);
+                near(sounds.cues.getLast().t(),2.3);
+                if(immediate) {
+                    var frozen=scene.new Frame(nextDown(.5)).actor(0);
+                    var mid=scene.new Frame(.6).actor(0);
+                    double angle=asin(frozen.bones().get("leg_r").y().z);
+                    expect(abs(angle)>.01,"Old pose contains the walking gait");
+                    near(mid.bones().get("leg_r").y().z,sin(angle*.5));
+                    double ear=r.clip("listen").tracks().getFirst().sample(.1).z;
+                    near(scene.transitions.pose(scene,p,mid.state(),r,.6).get("ear_r").r.z,ear*.5);
+                    near(scene.new Frame(.5).actor(0).bones().get("leg_r").y().z,sin(angle));
+                }
+            }
+            var hidden=options("mob","puff","hidden",true,"keys",List.of(
+                options("t",.5,"animation","listen","hidden",false),
+                options("t",.65,"dies",true)));
+            var resumed=new Preview(assets,options("scene",options("duration",4,"actors",List.of(hidden))),true);
+            expect(num(resumed.scene.state(hidden,.55),"_fade",0)==-1,"Forget a pose after five hidden ticks");
+            var sounds=new Sounds(assets,null);
+            sounds.timeline(new Film(resumed));
+            expect(sounds.cues.size()==1,"No new animation cues after death");
+        } finally {
+            assets.config.remove("blend_mode");
+            clip.sounds().remove("0.3");
+        }
+    }
+    static void effects() throws Exception {
+        var launch=options("velocity",new double[]{.2,.2,0});
+        Flight flight=new Flight(List.of(),V.ZERO,.6,0,launch);
+        vector(flight.positions.get(1),.2,.2,0);
+        vector(flight.positions.get(2),.2+.2*.91,.2+.12*.98,0);
+        near(flight.positions.getLast().y,0);
+        var platform=new Routes.Block("ledge",new V(-1,0,-1),new V(2,1,1),false);
+        var landing=new Flight(List.of(platform),new V(0,1.1,0),.6,0,options("velocity",new double[]{.1,-.2,0}));
+        near(landing.positions.get(1).y,1);
+        near(landing.positions.get(2).x,.1+.1*.546);
+        var actor=options("player",true,"keys",List.of(options("t",1,"throw",launch),
+            options("t",1.15,"hurt",true),options("t",4,"at",new double[]{5,0,0})));
+        var rope=options("from",options("actor",0,"bone","hand_r"),"to",new double[]{2,1,0},
+            "sag",.25,"width",.1,"color","ff0000ff","keys",List.of(
+                options("t",2,"width",.3,"color","0000ff00","to",new double[]{4,1,0})));
+        var rail=options("from",new double[]{0,0,0},"to",new double[]{2,0,0},"width",.25,
+            "texture","lanterns:entity/sprig","flat",true);
+        Scene s=new Scene(assets,options("actors",List.of(actor),"strips",List.of(rope,rail)),options());
+        near(V.read(s.state(actor,1.1).get("at")).x,.382);
+        near(V.read(s.state(actor,1.2).get("at")).x,flight.positions.get(4).x);
+        near(V.read(s.state(actor,2.5).get("at")).y,0);
+        near(V.read(s.state(actor,4).get("at")).x,5);
+        expect(V.read(s.state(actor,3.99).get("at")).x>4.99,"Ease into the next position");
+        Camera camera=new Camera(options(),"front");
+        var strips=s.geometry(1,false,camera).stream().filter(q->q.label.startsWith("strip")).toList();
+        expect(strips.size()==17,"Sag segments and one flat quad");
+        var q=strips.getFirst();
+        near(q.a.sub(q.d).length(),3.2);
+        near(q.mat.alpha(),128./255);
+        expect(q.tint==0xff800080,"Interpolate strip color");
+        V start=s.new Frame(1).actor(0).bones().get("hand_r").t();
+        near(q.a.mix(q.d,.5).sub(start).length(),0);
+        near(strips.get(15).b.mix(strips.get(15).c,.5).x,48);
+        near(strips.get(8).a.mix(strips.get(8).d,.5).y,(start.y+16)/2-4);
+        near(strips.getLast().normal.y,1);
+        expect(strips.getLast().mat.skin().w==128,"Textured strip");
+        near(q.d.sub(q.a).dot(camera.forward),0);
+        snapshot("impact",options("scene","examples/counter.json","time",1.45,"framing","actors","yaw",-16,"pitch",12));
+    }
     static void media() throws Exception {
         Film original=new Film(new Preview(assets,options("mob","sprig"),true));
         expect(original.format.equals("apng") && original.fps==12 && original.size==288,"Keep APNG defaults");
@@ -398,6 +567,9 @@ public final class Suite {
         models();
         navigation();
         movement();
+        actors();
+        fades();
+        effects();
         media();
         snapshot("beetle",options("mob","sprig","animation","flutter","time",.25,"yaw",-35,"pitch",18));
         snapshot("hare",options("mob","puff","animation","listen","time",.5,"view","front"));
